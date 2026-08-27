@@ -110,7 +110,13 @@ def spm_21sym(T, r=None, **kwargs):
                          ('w_out', True, isbool),
                          ('return_stats', False, isbool),
                          ('lsq_refine', None, None),
-                         ('precomputed_svd', None, None))
+                         ('precomputed_svd', None, None),
+                         # Benchmarking/testing hook: forces the pre-optimization
+                         # full-SVD code path even when r is given, so the exact
+                         # same downstream (power method + deflation) code can be
+                         # timed against both SVD strategies for an apples-to-apples
+                         # comparison. Not meant for normal use.
+                         ('_force_full_svd', False, isbool))
 
     m_, m, n = T.shape
     assert m_ == m, "Tensor T must be symmetric."
@@ -124,6 +130,11 @@ def spm_21sym(T, r=None, **kwargs):
         # way around computing the full SVD here.
         U, D, Vt = svd(T, full_matrices=False)
         r = D.shape[0] - np.searchsorted(D[::-1], opts.eigtol)
+        D1 = np.diag(1.0 / D[:r])
+        V = np.ascontiguousarray(Vt[:r, :]).T
+        U = U[:, :r]
+    elif opts._force_full_svd:
+        U, D, Vt = svd(T, full_matrices=False)
         D1 = np.diag(1.0 / D[:r])
         V = np.ascontiguousarray(Vt[:r, :]).T
         U = U[:, :r]
