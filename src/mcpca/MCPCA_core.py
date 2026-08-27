@@ -1,5 +1,5 @@
 import numpy as np
-from .SPM21 import spm_21sym
+from .SPM21 import spm_21sym, partial_svd
 from scipy.optimize import nnls
 import seaborn as sns
 import matplotlib.pyplot as plt
@@ -61,24 +61,33 @@ def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,st
     rank_similarities = {}
     avg_similarities = []
 
-    
+    # choose_rank calls spm_21sym once per (rank, seed pair) against the
+    # *same* tensor T_tensor, and spm_21sym only ever needs the top-r
+    # singular triplets of T_tensor. Rather than recomputing a partial SVD
+    # inside every one of those calls, compute a single partial SVD once
+    # for the largest rank being tested and reuse (slice) it everywhere,
+    # cutting len(rank_range) * n_seed_pairs * 2 SVDs down to 1.
+    r_max = max(rank_range)
+    T_mat = T_tensor.reshape(T_tensor.shape[0], -1)
+    precomputed_svd = partial_svd(T_mat, r_max)
+
     for r in rank_range:
 
         similarities_for_rank = []
-        
+
         # Test multiple random seed pairs
         for pair_idx in range(n_seed_pairs):
             # Generate different random seed pairs for each test
-            seed1 = pair_idx * 2 
+            seed1 = pair_idx * 2
             seed2 = pair_idx * 2 + 1
-            
+
             # First decomposition
             np.random.seed(seed1)
-            A_1, B_1 = spm_21sym(T_tensor, r)
-            
-            # Second decomposition  
+            A_1, B_1 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
+
+            # Second decomposition
             np.random.seed(seed2)
-            A_2, B_2 = spm_21sym(T_tensor, r)
+            A_2, B_2 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
             
             # Compute cosine similarity between A matrices
             cosine_simA, sim_list = similarity_measures(A_1, A_2)
