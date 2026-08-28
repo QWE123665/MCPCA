@@ -1,16 +1,24 @@
 """
-How does tensor noise level affect the t_svd/t_nnls vs. p*k*r scaling?
+Does tensor noise level change the p/k/r timing scaling?
 
-Reuses a subset of the v2 grid's exact (p, r, k) configs (ratio=0.20,
-p in {60,120,180}, two target levels -- small and medium, skipping the
-priciest large-target corner to keep this affordable) and reruns them
-at several noise_rel levels beyond the original 1e-4 baseline
-(pkr_grid_v2_results.csv already has that baseline; this script adds
-noise_rel in {1e-3, 1e-2, 1e-1} and does NOT rerun 1e-4).
+Reuses the exact (p, r, k) factorization scheme from benchmark_pkr_grid.py
+(ratio=0.20, p in {60, 120, 180}) across 5 exact p*k*r target levels,
+each rerun at 4 noise levels spanning a 1000x range (1e-4 through
+1e-1), 5 independent repeats per (config, noise level) -- 300 runs.
 
-Same exactness guarantee as v2: every (p,r,k) here is copied directly
-from the v2 grid's own exact factorization, so pkr is exact by
-construction. Same incremental-save/resume behavior as v2.
+Since r = p/5 is fixed by the ratio while p varies, each (target, p)
+pair gives a distinct p*k*r^2 even at a fixed p*k*r target -- so this
+covers 15 distinct p*k*r^2 values, not just 5.
+
+Backs the noise-sensitivity panel at
+https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6,
+analyzed there with a one-way ANOVA per config (Benjamini-Hochberg
+corrected across all 15) rather than a qualitative "lines look
+similar" read -- an earlier, underpowered version of this experiment
+(2 repeats, 2 target levels) claimed "no trend" without a real test
+behind it; this is the properly-powered replacement.
+
+Same incremental-save/resume behavior as benchmark_pkr_grid.py.
 """
 import sys
 import os
@@ -28,12 +36,12 @@ MAXITER = 300
 NTRIES = 1
 GRADTOL = 1e-10
 FTOL = 1e-2
-N_REPEATS = 2
+N_REPEATS = 5
 
 RATIO = "0.20"
 P_VALUES = [60, 120, 180]
-TARGETS = [25920, 1010880]  # small, medium -- from the v2 ratio=0.20 grid
-NOISE_LEVELS = [1e-3, 1e-2, 1e-1]
+TARGETS = [25920, 103680, 311040, 1010880, 3006720]
+NOISE_LEVELS = [1e-4, 1e-3, 1e-2, 1e-1]
 
 OUT_PATH = os.path.join(os.path.dirname(__file__), "pkr_noise_results.csv")
 FIELDNAMES = ["p", "r", "ratio", "k", "pkr", "target", "noise_rel", "rep",
@@ -102,7 +110,7 @@ def main():
         writer.writeheader()
         f.flush()
 
-    seed_counter = 10000  # offset from v2's seeds to avoid any accidental overlap
+    seed_counter = 0
     for target in TARGETS:
         for p in P_VALUES:
             p_, r, k = shape_pkr(target, p)

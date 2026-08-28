@@ -1,46 +1,33 @@
 """
-For a grid of target p*k*r products, time the *entire* MCPCA tensor
-decomposition -- but with the two phases timed *separately*:
-  - t_svd:  spm_21sym(T, r)  (partial-SVD + power-method deflation -> A)
-  - t_nnls: the per-context NNLS loop that solves for B given A
+Factorial pkr grid: every (p, r, k) triple is an EXACT integer
+factorization of its target product -- no rounding, no drift.
 
-across a full factorial grid of shapes:
-  - p in {80, 150, 250}
-  - r/p ratio in {0.05, 0.15, 0.30}  ->  r = round(ratio * p)
-  - k = target / (p * r), i.e. k absorbs all the growth toward the
-    target product (see benchmark_pkr_shapes.py's docstring for why:
-    NNLS cost is dominated by p and r, not by the product, so growing
-    p or r with the target makes the largest points impractically slow)
+Times spm_21sym (t_svd) and the per-context NNLS loop (t_nnls)
+separately, so the two steps' scaling in p, k, r can be fit
+independently. Backs the main scaling panels at
+https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6
 
-Varying p and r/p *independently* (rather than picking a few fixed
-(p, r) pairs) lets p's and r's contributions to cost be fit as separate
-exponents instead of being confounded through a single free ratio.
+Grid: p in {60, 120, 180}, r/p ratio in {0.05, 0.10, 0.20, 1/3}, so
+r = p * num // den is always an exact integer. Each ratio gets its OWN
+target list (rather than one shared list) because different ratios need
+different p*r base units to divide evenly -- see the RATIO_TARGETS table
+below, precomputed so every (p, ratio, target) combination gives an
+integer k with p*r*k exactly equal to the target.
 
-Each (shape, target) point is run N_REPEATS times, *redrawing* a fresh
-random tensor (new A, B, noise) each time -- not just re-timing the
-same tensor -- because NNLS's active-set iteration count is
-instance-dependent and can jump discretely between runs (found in
-exploratory testing: fitting a p-only power law from a single instance
-per point gave an unstable exponent that didn't replicate on a rerun).
-Repeated draws let us report a distribution, not a single noisy number.
+No target/shape is capped for cost: some corners (large p, large r,
+i.e. ratio=1/3 at p=180) are known to be slow -- one point measured
+313s alone -- but that's fine, this is meant to run to completion
+however long it takes.
 
-The tensor itself: exactly rank-r by construction (khatri_rao_power(A,2)
-@ B.T, B non-negative since NNLS requires B >= 0), plus a tiny
-(1e-4 relative) symmetric perturbation -- just enough that ARPACK's
-Lanczos solver doesn't hit the pathological slow-convergence case of an
-exactly-low-rank matrix. This is NOT a realistic noise/SNR model; it's
-a near-exact tensor for isolating pure timing behavior. rel_error is
-recorded as a side product / correctness check, not a noise study.
-
-Some (p, ratio) shapes are capped to a lower max target -- see
-SHAPES below -- because NNLS cost explodes with both p and r, and a
-handful of the largest-p/largest-ratio/largest-target corners are not
-worth the wall-clock time for a single data point.
+Robustness: results are written to the CSV incrementally (flushed after
+every single run, not batched at the end), and a run already present in
+the CSV is skipped on restart -- so an interrupted run loses nothing
+and can just be re-launched to pick up where it left off.
 """
 import sys
 import os
-import time
 import csv
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
@@ -56,33 +43,38 @@ FTOL = 1e-2
 NOISE_REL = 1e-4
 N_REPEATS = 3
 
-P_VALUES = [80, 150, 250]
-RATIOS = [0.05, 0.15, 0.30]
-TARGETS = [1e4, 1e5, 1e6, 1e7]
+P_VALUES = [60, 120, 180]
 
-# Per-(p, ratio) max target. Default 1e7 (full range); overridden below
-# for the corners where r gets large enough that NNLS makes bigger
-# targets impractical (see module docstring). Tuned from the per-call
-# NNLS cost measurements in the prior round (~p^2-ish, ~r^2-ish).
-MAX_TARGET_OVERRIDES = {
-    (250, 0.15): 1e6,
-    (80, 0.30): 1e6,
-    (150, 0.30): 1e5,
-    (250, 0.30): 1e4,
+# (numerator, denominator, label) -- r = p*num//den, always exact for
+# every p in P_VALUES.
+RATIOS = [(1, 20, "0.05"), (1, 10, "0.10"), (1, 5, "0.20"), (1, 3, "0.333")]
+
+# Precomputed per-ratio exact target lists (see module docstring). Each
+# value is a multiple of that ratio's LCM of p*r across all three p, so
+# every (p, ratio, target) combination divides evenly.
+RATIO_TARGETS = {
+    "0.05":  [32400, 97200, 298080, 997920, 3000240, 9998640],
+    "0.10":  [25920, 103680, 298080, 997920, 2993760, 10005120],
+    "0.20":  [25920, 103680, 311040, 1010880, 3006720, 10005120],
+    "0.333": [43200, 86400, 302400, 993600, 2980800, 9979200],
 }
 
-
-def shapes():
-    for p in P_VALUES:
-        for ratio in RATIOS:
-            r = max(1, min(p, round(ratio * p)))
-            max_target = MAX_TARGET_OVERRIDES.get((p, ratio), 1e7)
-            yield dict(p=p, r=r, ratio=ratio, max_target=max_target)
+OUT_PATH = os.path.join(os.path.dirname(__file__), "pkr_grid_results.csv")
+FIELDNAMES = ["p", "r", "ratio", "k", "pkr", "target", "rep",
+              "t_svd", "t_nnls", "t_total", "rel_error", "seed"]
 
 
-def shape_pkr(target, p, r):
-    k = max(1, round(target / (p * r)))
-    return p, k, r
+def all_configs():
+    for num, den, label in RATIOS:
+        for target in RATIO_TARGETS[label]:
+            for p in P_VALUES:
+                r = p * num // den
+                assert target % (p * r) == 0, (p, r, target)
+                k = target // (p * r)
+                pkr = p * r * k
+                assert pkr == target
+                for rep in range(N_REPEATS):
+                    yield dict(p=p, r=r, ratio=label, k=k, pkr=pkr, target=target, rep=rep)
 
 
 def make_tensor(p, k, r, rng, noise_rel=NOISE_REL):
@@ -96,8 +88,6 @@ def make_tensor(p, k, r, rng, noise_rel=NOISE_REL):
 
 
 def decompose_timed(T, r):
-    """Same as MCPCA_decompose, but timing the SVD/power-method phase
-    (A) and the NNLS phase (B) separately."""
     p = T.shape[0]
     n = T.shape[2]
 
@@ -121,40 +111,58 @@ def relative_error(T, A, B):
     return np.linalg.norm(T_hat - T) / np.linalg.norm(T)
 
 
+def load_done():
+    """Set of (p, r, ratio, target, rep) already present in the CSV."""
+    done = set()
+    if os.path.exists(OUT_PATH):
+        with open(OUT_PATH, newline="") as f:
+            for row in csv.DictReader(f):
+                done.add((int(row["p"]), int(row["r"]), row["ratio"],
+                           int(row["target"]), int(row["rep"])))
+    return done
+
+
 def main():
-    rows = []
-    seed_counter = 0
+    done = load_done()
+    if done:
+        print(f"Resuming: {len(done)} runs already in {OUT_PATH}", flush=True)
 
-    for shape in shapes():
-        p, r, ratio, max_target = shape["p"], shape["r"], shape["ratio"], shape["max_target"]
-        for target in TARGETS:
-            if target > max_target:
-                continue
-            p_, k, r_ = shape_pkr(target, p, r)
-            pkr = p_ * k * r_
-
-            for rep in range(N_REPEATS):
-                rng = np.random.default_rng(seed_counter)
-                seed_counter += 1
-
-                T = make_tensor(p_, k, r_, rng)
-                A, B, t_svd, t_nnls = decompose_timed(T, r_)
-                err = relative_error(T, A, B)
-
-                rows.append(dict(p=p_, r=r_, ratio=ratio, k=k, pkr=pkr, rep=rep,
-                                  t_svd=t_svd, t_nnls=t_nnls, t_total=t_svd + t_nnls,
-                                  rel_error=err))
-                print(f"p={p_:4d} r={r_:3d} (ratio={ratio:.2f}) k={k:6d} pkr={pkr:>10d} "
-                      f"rep={rep}  t_svd={t_svd:8.3f}s  t_nnls={t_nnls:8.3f}s  "
-                      f"total={t_svd+t_nnls:8.3f}s  rel_err={err:.2e}", flush=True)
-
-    out_path = os.path.join(os.path.dirname(__file__), "pkr_grid_results.csv")
-    with open(out_path, "w", newline="") as f:
-        fieldnames = ["p", "r", "ratio", "k", "pkr", "rep", "t_svd", "t_nnls", "t_total", "rel_error"]
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+    write_header = not os.path.exists(OUT_PATH)
+    f = open(OUT_PATH, "a", newline="")
+    writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+    if write_header:
         writer.writeheader()
-        writer.writerows(rows)
-    print("Wrote", out_path)
+        f.flush()
+
+    seed_counter = 0
+    n_run = n_skip = 0
+    for cfg in all_configs():
+        key = (cfg["p"], cfg["r"], cfg["ratio"], cfg["target"], cfg["rep"])
+        seed = seed_counter
+        seed_counter += 1
+        if key in done:
+            n_skip += 1
+            continue
+
+        p, r, k, target = cfg["p"], cfg["r"], cfg["k"], cfg["target"]
+        rng = np.random.default_rng(seed)
+        T = make_tensor(p, k, r, rng)
+        A, B, t_svd, t_nnls = decompose_timed(T, r)
+        err = relative_error(T, A, B)
+
+        row = dict(cfg, t_svd=t_svd, t_nnls=t_nnls, t_total=t_svd + t_nnls,
+                   rel_error=err, seed=seed)
+        writer.writerow(row)
+        f.flush()
+        n_run += 1
+
+        print(f"p={p:4d} r={r:3d} ratio={cfg['ratio']:>6s} k={k:6d} "
+              f"target={target:>10d} rep={cfg['rep']}  "
+              f"t_svd={t_svd:8.3f}s  t_nnls={t_nnls:8.3f}s  "
+              f"total={t_svd+t_nnls:8.3f}s  rel_err={err:.2e}", flush=True)
+
+    f.close()
+    print(f"Done. Ran {n_run} new, skipped {n_skip} already-completed. -> {OUT_PATH}")
 
 
 if __name__ == "__main__":
