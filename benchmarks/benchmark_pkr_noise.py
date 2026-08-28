@@ -19,6 +19,13 @@ similar" read -- an earlier, underpowered version of this experiment
 behind it; this is the properly-powered replacement.
 
 Same incremental-save/resume behavior as benchmark_pkr_grid.py.
+
+Two corrections from the original version of this script (preserved as
+pkr_noise_results_maxiter300.csv): (1) it never picked up MCPCA_core's
+_nnls_batch optimization and was still timing the old per-context
+nnls() loop; (2) it used a reduced maxiter=300, ntries=1 budget rather
+than spm_21sym's true defaults. Both fixed here to match
+benchmark_pkr_grid.py and actual production code.
 """
 import sys
 import os
@@ -28,14 +35,10 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import numpy as np
-from scipy.optimize import nnls
 from mcpca.SPM21 import spm_21sym
+from mcpca.MCPCA_core import _nnls_batch
 from mcpca.myutils import khatri_rao_power
 
-MAXITER = 300
-NTRIES = 1
-GRADTOL = 1e-10
-FTOL = 1e-2
 N_REPEATS = 5
 
 RATIO = "0.20"
@@ -70,15 +73,12 @@ def decompose_timed(T, r):
     n = T.shape[2]
 
     t0 = time.perf_counter()
-    A, _ = spm_21sym(T, r, maxiter=MAXITER, ntries=NTRIES, gradtol=GRADTOL, ftol=FTOL)
+    A, _ = spm_21sym(T, r)
     t_svd = time.perf_counter() - t0
 
     A_kr = (A.reshape((-1, 1, r)) * A.reshape((1, -1, r))).reshape(p * p, r)
-    B = np.zeros((n, r))
     t0 = time.perf_counter()
-    for i in range(n):
-        b_i, _ = nnls(A_kr, T[:, :, i].flatten())
-        B[i, :] = b_i
+    B = _nnls_batch(A_kr, T, r, n)
     t_nnls = time.perf_counter() - t0
 
     return A, B, t_svd, t_nnls

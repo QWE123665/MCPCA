@@ -13,6 +13,17 @@ pkr_grid_results_preopt.csv, were measured with. See that file /
 the artifact's "batched NNLS" section for the ~50-70x speedup this
 produces on the same grid.
 
+spm_21sym is called with NO overridden kwargs -- true production
+defaults (maxiter=5000, ntries=3, gradtol=1e-14), exactly what
+MCPCA_decompose(T, r) and the paper notebooks themselves use. An
+earlier version of this script used a reduced maxiter=300, ntries=1
+budget (preserved as pkr_grid_results_maxiter300.csv) to keep the
+216-run grid affordable; measured directly, that reduced budget only
+under-times t_svd by ~1.1-1.6x on these near-exact-rank synthetic
+tensors (gradtol triggers early exit well before 300 iterations in
+most configs) -- much less than the naive 5000/300 ratio would
+suggest, and NNLS is unaffected (maxiter/ntries are spm_21sym-only).
+
 Grid: p in {60, 120, 180}, r/p ratio in {0.05, 0.10, 0.20, 1/3}, so
 r = p * num // den is always an exact integer. Each ratio gets its OWN
 target list (rather than one shared list) because different ratios need
@@ -42,10 +53,9 @@ from mcpca.SPM21 import spm_21sym
 from mcpca.MCPCA_core import _nnls_batch
 from mcpca.myutils import khatri_rao_power
 
-MAXITER = 300
-NTRIES = 1
-GRADTOL = 1e-10
-FTOL = 1e-2
+# True spm_21sym defaults (maxiter=5000, ntries=3, gradtol=1e-14) --
+# see module docstring. Not passed explicitly; spm_21sym(T, r) below
+# uses its own defaults, exactly matching MCPCA_decompose(T, r).
 NOISE_REL = 1e-4
 N_REPEATS = 3
 
@@ -98,7 +108,7 @@ def decompose_timed(T, r):
     n = T.shape[2]
 
     t0 = time.perf_counter()
-    A, _ = spm_21sym(T, r, maxiter=MAXITER, ntries=NTRIES, gradtol=GRADTOL, ftol=FTOL)
+    A, _ = spm_21sym(T, r)
     t_svd = time.perf_counter() - t0
 
     A_kr = (A.reshape((-1, 1, r)) * A.reshape((1, -1, r))).reshape(p * p, r)
