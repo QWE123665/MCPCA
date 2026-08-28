@@ -115,6 +115,45 @@ def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,st
         return rank_range[np.where(avg_similarities>cos_sim_threshold)[0].max()]
 
 
+# Solve nnls(A_kr, T[:,:,i].flatten()) for every context i, reusing a
+# single Cholesky factorization of A_kr's (r x r) Gram matrix across all
+# n right-hand sides, instead of re-digesting the full (m^2, r) matrix
+# n separate times the way calling nnls(A_kr, ...) directly, n times,
+# would. A_kr is identical across contexts -- only the right-hand side
+# changes -- so the O(m^2 r^2) cost of "understanding A_kr's shape"
+# (each nnls call's active-set iterations solving an m^2-row system)
+# only needs to be paid once, not n times: turns the NNLS step's total
+# cost from O(m^2 n r^2) into O(m^2 r^2 + m^2 n r) -- removes a full
+# factor of r from the dominant (large-n) term. Mathematically exact:
+# minimizing ||A x - b||^2 over x>=0 is the same problem as minimizing
+# ||L^T x - y||^2 over x>=0 for L the Cholesky factor of A^T A and
+# y = L^{-1} A^T b, so nnls(L.T, y) gives the same x as nnls(A, b).
+#
+# Normal equations square A_kr's condition number, so a small relative
+# ridge is added for numerical safety; if the Gram matrix still isn't
+# safely positive-definite (near rank-deficient A_kr), falls back to
+# the direct, more expensive but more numerically robust per-context
+# nnls(A_kr, ...) call.
+def _nnls_batch(A_kr, T, r, n):
+    AtA = A_kr.T @ A_kr
+    eps = 1e-10 * np.trace(AtA) / r
+    try:
+        L = np.linalg.cholesky(AtA + eps * np.eye(r))
+    except np.linalg.LinAlgError:
+        L = None
+
+    B_nnls = np.zeros((n, r))
+    for i in range(n):
+        T_slice = T[:, :, i].flatten()
+        if L is not None:
+            y = np.linalg.solve(L, A_kr.T @ T_slice)
+            b_i, _ = nnls(L.T, y)
+        else:
+            b_i, _ = nnls(A_kr, T_slice)
+        B_nnls[i, :] = b_i
+    return B_nnls
+
+
 # input stack of covariance matrices T and rank r
 # output MCPCs (matrix A) and loadings (matrix B)
 
@@ -123,20 +162,14 @@ def MCPCA_decompose(T,r, plot_A = False, plot_B = False):
     A, _ = spm_21sym(T,r)
     # Reshape tensor for matrix operations
     T_mat = T.reshape(m, -1)  # m × (m*n)
-    
+
     # Compute Khatri-Rao product A ⊙ A
     A_kr = (A.reshape((-1,1,r)) * A.reshape((1,-1,r))).reshape(m**2,r)
-    
-    B_nnls = np.zeros((n, r))
-    # Solve for each context (row of B) separately
-    for i in range(n):
-        # Extract the i-th slice: T[:,:,i]
-        T_slice = T[:, :, i].flatten()  # Flatten to vector of length m²
-        
-        # Solve non-negative least squares: min ||A_kr * b_i - T_slice||²
-        # subject to b_i >= 0
-        b_i, residual = nnls(A_kr, T_slice)
-        B_nnls[i, :] = b_i
+
+    # Solve for each context (row of B) separately -- see _nnls_batch
+    # for why this reuses one shared factorization instead of calling
+    # nnls(A_kr, ...) fresh for every context.
+    B_nnls = _nnls_batch(A_kr, T, r, n)
 
     if plot_A:
         norm = TwoSlopeNorm(vcenter=0)
