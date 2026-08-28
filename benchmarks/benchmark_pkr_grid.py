@@ -2,10 +2,16 @@
 Factorial pkr grid: every (p, r, k) triple is an EXACT integer
 factorization of its target product -- no rounding, no drift.
 
-Times spm_21sym (t_svd) and the per-context NNLS loop (t_nnls)
-separately, so the two steps' scaling in p, k, r can be fit
-independently. Backs the main scaling panels at
-https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6
+Times spm_21sym (t_svd) and the NNLS step (t_nnls) separately, so the
+two steps' scaling in p, k, r can be fit independently. Backs the main
+scaling panels at https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6
+
+t_nnls uses MCPCA_core's _nnls_batch (the shared-Gram-matrix
+optimization), matching current production code -- NOT the original
+per-context nnls() loop the numbers in this file's predecessor,
+pkr_grid_results_preopt.csv, were measured with. See that file /
+the artifact's "batched NNLS" section for the ~50-70x speedup this
+produces on the same grid.
 
 Grid: p in {60, 120, 180}, r/p ratio in {0.05, 0.10, 0.20, 1/3}, so
 r = p * num // den is always an exact integer. Each ratio gets its OWN
@@ -32,8 +38,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import numpy as np
-from scipy.optimize import nnls
 from mcpca.SPM21 import spm_21sym
+from mcpca.MCPCA_core import _nnls_batch
 from mcpca.myutils import khatri_rao_power
 
 MAXITER = 300
@@ -96,11 +102,8 @@ def decompose_timed(T, r):
     t_svd = time.perf_counter() - t0
 
     A_kr = (A.reshape((-1, 1, r)) * A.reshape((1, -1, r))).reshape(p * p, r)
-    B = np.zeros((n, r))
     t0 = time.perf_counter()
-    for i in range(n):
-        b_i, _ = nnls(A_kr, T[:, :, i].flatten())
-        B[i, :] = b_i
+    B = _nnls_batch(A_kr, T, r, n)
     t_nnls = time.perf_counter() - t0
 
     return A, B, t_svd, t_nnls
