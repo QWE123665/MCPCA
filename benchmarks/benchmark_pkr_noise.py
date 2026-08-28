@@ -3,8 +3,16 @@ Does tensor noise level change the p/k/r timing scaling?
 
 Reuses the exact (p, r, k) factorization scheme from benchmark_pkr_grid.py
 (ratio=0.20, p in {60, 120, 180}) across 5 exact p*k*r target levels,
-each rerun at 4 noise levels spanning a 1000x range (1e-4 through
-1e-1), 5 independent repeats per (config, noise level) -- 300 runs.
+each rerun at 5 noise levels spanning a 2000x range (1e-4 through
+2e-1), 5 independent repeats per (config, noise level) -- 375 runs. The
+top level, 2e-1, was added to match the ~20-25% reconstruction relative
+error actually measured on real data (real MNIST digits: 21.9%; the
+real human/monkey covariance tensor: 25.7% -- see the artifact) --
+noise_rel in this injection scheme maps almost 1:1 onto reconstruction
+relative error (measured: noise_rel=0.2 -> rel_error~0.195), so the
+first four levels (1e-4..1e-1) were all well inside the near-exact-rank
+regime the earlier synthetic proxies lived in, nowhere near what real
+data actually looks like.
 
 Since r = p/5 is fixed by the ratio while p varies, each (target, p)
 pair gives a distinct p*k*r^2 even at a fixed p*k*r target -- so this
@@ -44,7 +52,7 @@ N_REPEATS = 5
 RATIO = "0.20"
 P_VALUES = [60, 120, 180]
 TARGETS = [25920, 103680, 311040, 1010880, 3006720]
-NOISE_LEVELS = [1e-4, 1e-3, 1e-2, 1e-1]
+NOISE_LEVELS = [1e-4, 1e-3, 1e-2, 1e-1, 2e-1]
 
 OUT_PATH = os.path.join(os.path.dirname(__file__), "pkr_noise_results.csv")
 FIELDNAMES = ["p", "r", "ratio", "k", "pkr", "target", "noise_rel", "rep",

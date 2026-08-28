@@ -43,15 +43,23 @@ artifact version.
 
 Does injected tensor noise level change that scaling? Same exact-`(p,r,k)`
 scheme restricted to ratio=0.20, across 5 target levels × 3 `p` values ×
-4 noise levels (1e-4–1e-1) × 5 repeats = 300 runs. Analyzed with a
+5 noise levels (1e-4–2e-1) × 5 repeats = 375 runs. Analyzed with a
 one-way ANOVA per config, Benjamini–Hochberg corrected across all 15.
 
-At true defaults: **4/15 configs significant for t_svd, 0/15 for t_nnls**
-(vs. 0/15 and 1/15 respectively at the reduced `maxiter=300` budget — see
-the module docstring and the artifact for why that flips). Predecessor:
-`pkr_noise_results_maxiter300.csv` (reduced budget; also predates the
-`_nnls_batch` optimization — that script version still timed the original
-unbatched per-context `nnls()` loop).
+The top noise level, 2e-1, was added to match the ~20–25% reconstruction
+relative error actually measured on real data (real MNIST digits: 21.9%;
+the real human/monkey covariance tensor: 25.7%) — `noise_rel` in this
+injection scheme maps almost 1:1 onto reconstruction relative error
+(measured: `noise_rel=0.2` → `rel_error≈0.195`).
+
+At true defaults, over the full 1e-4–2e-1 range: **12/15 configs
+significant for t_svd, 3/15 for t_nnls** — a real effect once noise is
+pushed out to where real data actually sits, not the "roughly
+noise-invariant" read the narrower 1e-4–1e-1 sweep gave (4/15, 0/15 — see
+the module docstring and the artifact for the mechanism). Predecessor:
+`pkr_noise_results_maxiter300.csv` (reduced budget, only the 1e-4–1e-1
+range; also predates the `_nnls_batch` optimization — that script version
+still timed the original unbatched per-context `nnls()` loop).
 
 ```
 python3 benchmarks/benchmark_pkr_grid.py
