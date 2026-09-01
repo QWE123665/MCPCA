@@ -13,9 +13,7 @@ Backs the noise-sensitivity panel at
 https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6,
 analyzed there with a one-way ANOVA per config (Benjamini-Hochberg
 corrected across all 15). Same incremental-save/resume behavior as
-benchmark_pkr_grid.py. pkr_noise_results_maxiter300.csv is an earlier
-run predating both the _nnls_batch optimization and the switch to true
-spm_21sym defaults -- kept for comparison, not current.
+benchmark_pkr_grid.py.
 """
 import sys
 import os

@@ -8,18 +8,17 @@ Results write incrementally (safe to interrupt/resume).
 
 Both scripts call `spm_21sym(T, r)` with **no overridden kwargs** — true
 production defaults (`maxiter=5000, ntries=3, gradtol=1e-14`), exactly what
-`MCPCA_decompose(T, r)` and the paper notebooks themselves use. Earlier
-versions of both scripts used a reduced `maxiter=300, ntries=1` budget to
-keep the full runs affordable; those results are preserved as
-`*_maxiter300.csv` (not regenerated, kept for comparison). Measured directly,
-the reduced budget only under-times things by ~1.1–1.6x on these
-near-exact-rank synthetic tensors (`gradtol` triggers early exit well before
-300 iterations in most configs) and doesn't meaningfully change the fitted
-p/r/k exponents — see the artifact for the side-by-side comparison. One
-exception: the noise-sensitivity ANOVA (below) *is* sensitive to this
-setting, because a hard iteration cap can mask a noise-dependent difference
-in convergence rate that only shows up once the power method is allowed to
-actually run to convergence.
+`MCPCA_decompose(T, r)` and the paper notebooks themselves use. An earlier
+version of the grid script used a reduced `maxiter=300, ntries=1` budget to
+keep the full run affordable; that result is preserved as
+`pkr_grid_results_maxiter300.csv` (not regenerated, kept for comparison —
+measured to under-time things by only ~1.1–1.6x and not meaningfully change
+the fitted p/r/k exponents, see the artifact). The noise script's own
+reduced-budget predecessor was superseded and removed once the noise sweep
+was extended and reanalyzed on the current data — the noise-sensitivity
+ANOVA *is* sensitive to this setting, since a hard iteration cap can mask a
+noise-dependent convergence-rate difference that only shows up once the
+power method runs to actual convergence.
 
 Together they back
 [this artifact](https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6),
@@ -55,11 +54,8 @@ injection scheme maps almost 1:1 onto reconstruction relative error
 At true defaults, over the full 1e-4–2e-1 range: **12/15 configs
 significant for t_svd, 3/15 for t_nnls** — a real effect once noise is
 pushed out to where real data actually sits, not the "roughly
-noise-invariant" read the narrower 1e-4–1e-1 sweep gave (4/15, 0/15 — see
-the module docstring and the artifact for the mechanism). Predecessor:
-`pkr_noise_results_maxiter300.csv` (reduced budget, only the 1e-4–1e-1
-range; also predates the `_nnls_batch` optimization — that script version
-still timed the original unbatched per-context `nnls()` loop).
+noise-invariant" read the narrower 1e-4–1e-1 subset gives (4/15, 0/15 — see
+the artifact for the mechanism).
 
 ```
 python3 benchmarks/benchmark_pkr_grid.py
