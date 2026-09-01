@@ -1,39 +1,21 @@
 """
 Does tensor noise level change the p/k/r timing scaling?
 
-Reuses the exact (p, r, k) factorization scheme from benchmark_pkr_grid.py
-(ratio=0.20, p in {60, 120, 180}) across 5 exact p*k*r target levels,
-each rerun at 5 noise levels spanning a 2000x range (1e-4 through
-2e-1), 5 independent repeats per (config, noise level) -- 375 runs. The
-top level, 2e-1, was added to match the ~20-25% reconstruction relative
-error actually measured on real data (real MNIST digits: 21.9%; the
-real human/monkey covariance tensor: 25.7% -- see the artifact) --
-noise_rel in this injection scheme maps almost 1:1 onto reconstruction
-relative error (measured: noise_rel=0.2 -> rel_error~0.195), so the
-first four levels (1e-4..1e-1) were all well inside the near-exact-rank
-regime the earlier synthetic proxies lived in, nowhere near what real
-data actually looks like.
-
-Since r = p/5 is fixed by the ratio while p varies, each (target, p)
-pair gives a distinct p*k*r^2 even at a fixed p*k*r target -- so this
-covers 15 distinct p*k*r^2 values, not just 5.
+Same exact-(p,r,k) scheme as benchmark_pkr_grid.py, restricted to
+ratio=0.20, across 5 target levels x 5 noise levels (1e-4 to 2e-1) x 5
+repeats = 375 runs. The top level, 2e-1, matches the ~20-25%
+reconstruction error actually measured on real data (MNIST, human/
+monkey -- see the artifact); noise_rel maps almost 1:1 onto that error.
+r=p/5 is fixed by the ratio while p varies, so this covers 15 distinct
+p*k*r^2 values, not just 5.
 
 Backs the noise-sensitivity panel at
 https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6,
 analyzed there with a one-way ANOVA per config (Benjamini-Hochberg
-corrected across all 15) rather than a qualitative "lines look
-similar" read -- an earlier, underpowered version of this experiment
-(2 repeats, 2 target levels) claimed "no trend" without a real test
-behind it; this is the properly-powered replacement.
-
-Same incremental-save/resume behavior as benchmark_pkr_grid.py.
-
-Two corrections from the original version of this script (preserved as
-pkr_noise_results_maxiter300.csv): (1) it never picked up MCPCA_core's
-_nnls_batch optimization and was still timing the old per-context
-nnls() loop; (2) it used a reduced maxiter=300, ntries=1 budget rather
-than spm_21sym's true defaults. Both fixed here to match
-benchmark_pkr_grid.py and actual production code.
+corrected across all 15). Same incremental-save/resume behavior as
+benchmark_pkr_grid.py. pkr_noise_results_maxiter300.csv is an earlier
+run predating both the _nnls_batch optimization and the switch to true
+spm_21sym defaults -- kept for comparison, not current.
 """
 import sys
 import os

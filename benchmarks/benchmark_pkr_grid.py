@@ -1,45 +1,25 @@
 """
-Factorial pkr grid: every (p, r, k) triple is an EXACT integer
-factorization of its target product -- no rounding, no drift.
+Factorial pkr grid: every (p, r, k) triple is an exact integer
+factorization of its target product (no rounding). Times spm_21sym
+(t_svd) and the NNLS step (t_nnls) separately so their p/k/r scaling
+can be fit independently. Backs the scaling panels at
+https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6
 
-Times spm_21sym (t_svd) and the NNLS step (t_nnls) separately, so the
-two steps' scaling in p, k, r can be fit independently. Backs the main
-scaling panels at https://claude.ai/code/artifact/87c51fec-6502-49ba-81da-ecee03aaf5f6
+t_nnls uses MCPCA_core's _nnls_batch (shared-Gram-matrix optimization,
+current production code); pkr_grid_results_preopt.csv is the same grid
+under the old per-context nnls() loop, for comparison. spm_21sym runs
+with true production defaults (maxiter=5000, ntries=3); a reduced
+maxiter=300 run is preserved as pkr_grid_results_maxiter300.csv
+(measured to only under-time t_svd by ~1.1-1.6x, safe as a cheaper
+proxy).
 
-t_nnls uses MCPCA_core's _nnls_batch (the shared-Gram-matrix
-optimization), matching current production code -- NOT the original
-per-context nnls() loop the numbers in this file's predecessor,
-pkr_grid_results_preopt.csv, were measured with. See that file /
-the artifact's "batched NNLS" section for the ~50-70x speedup this
-produces on the same grid.
+Grid: p in {60, 120, 180}, r/p ratio in {0.05, 0.10, 0.20, 1/3}. Each
+ratio has its own precomputed target list (RATIO_TARGETS) so every
+(p, ratio, target) divides evenly into an integer k. Not cost-capped --
+some corners take minutes each.
 
-spm_21sym is called with NO overridden kwargs -- true production
-defaults (maxiter=5000, ntries=3, gradtol=1e-14), exactly what
-MCPCA_decompose(T, r) and the paper notebooks themselves use. An
-earlier version of this script used a reduced maxiter=300, ntries=1
-budget (preserved as pkr_grid_results_maxiter300.csv) to keep the
-216-run grid affordable; measured directly, that reduced budget only
-under-times t_svd by ~1.1-1.6x on these near-exact-rank synthetic
-tensors (gradtol triggers early exit well before 300 iterations in
-most configs) -- much less than the naive 5000/300 ratio would
-suggest, and NNLS is unaffected (maxiter/ntries are spm_21sym-only).
-
-Grid: p in {60, 120, 180}, r/p ratio in {0.05, 0.10, 0.20, 1/3}, so
-r = p * num // den is always an exact integer. Each ratio gets its OWN
-target list (rather than one shared list) because different ratios need
-different p*r base units to divide evenly -- see the RATIO_TARGETS table
-below, precomputed so every (p, ratio, target) combination gives an
-integer k with p*r*k exactly equal to the target.
-
-No target/shape is capped for cost: some corners (large p, large r,
-i.e. ratio=1/3 at p=180) are known to be slow -- one point measured
-313s alone -- but that's fine, this is meant to run to completion
-however long it takes.
-
-Robustness: results are written to the CSV incrementally (flushed after
-every single run, not batched at the end), and a run already present in
-the CSV is skipped on restart -- so an interrupted run loses nothing
-and can just be re-launched to pick up where it left off.
+Writes incrementally and skips rows already in the CSV, so an
+interrupted run can just be relaunched.
 """
 import sys
 import os

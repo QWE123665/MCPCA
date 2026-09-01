@@ -115,25 +115,14 @@ def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,st
         return rank_range[np.where(avg_similarities>cos_sim_threshold)[0].max()]
 
 
-# Solve nnls(A_kr, T[:,:,i].flatten()) for every context i, reusing a
-# single Cholesky factorization of A_kr's (r x r) Gram matrix across all
-# n right-hand sides, instead of re-digesting the full (m^2, r) matrix
-# n separate times the way calling nnls(A_kr, ...) directly, n times,
-# would. A_kr is identical across contexts -- only the right-hand side
-# changes -- so the O(m^2 r^2) cost of "understanding A_kr's shape"
-# (each nnls call's active-set iterations solving an m^2-row system)
-# only needs to be paid once, not n times: turns the NNLS step's total
-# cost from O(m^2 n r^2) into O(m^2 r^2 + m^2 n r) -- removes a full
-# factor of r from the dominant (large-n) term. Mathematically exact:
-# minimizing ||A x - b||^2 over x>=0 is the same problem as minimizing
-# ||L^T x - y||^2 over x>=0 for L the Cholesky factor of A^T A and
-# y = L^{-1} A^T b, so nnls(L.T, y) gives the same x as nnls(A, b).
-#
-# Normal equations square A_kr's condition number, so a small relative
-# ridge is added for numerical safety; if the Gram matrix still isn't
-# safely positive-definite (near rank-deficient A_kr), falls back to
-# the direct, more expensive but more numerically robust per-context
-# nnls(A_kr, ...) call.
+# Solves nnls(A_kr, T[:,:,i].flatten()) for every context i by reusing
+# one Cholesky factorization of A_kr's (r x r) Gram matrix across all n
+# right-hand sides, instead of re-digesting the full (m^2, r) matrix n
+# separate times. Exact: minimizing ||Ax-b||^2 over x>=0 is the same
+# problem as minimizing ||L^T x - y||^2 for L = chol(A^T A), y = L^-1
+# A^T b. Cuts the NNLS step from O(m^2 n r^2) to O(m^2 r^2 + m^2 n r).
+# Falls back to the direct per-context call if the (ridge-stabilized)
+# Gram matrix isn't safely positive-definite.
 def _nnls_batch(A_kr, T, r, n):
     AtA = A_kr.T @ A_kr
     eps = 1e-10 * np.trace(AtA) / r
