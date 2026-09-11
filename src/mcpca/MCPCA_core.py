@@ -1,5 +1,7 @@
+import time as _time
 import numpy as np
-from .SPM21 import spm_21sym
+from .SPM21 import spm_21sym, partial_svd
+from .estimate_time import estimate_time
 from scipy.optimize import nnls
 import seaborn as sns
 import matplotlib.pyplot as plt
@@ -61,24 +63,33 @@ def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,st
     rank_similarities = {}
     avg_similarities = []
 
-    
+    # choose_rank calls spm_21sym once per (rank, seed pair) against the
+    # *same* tensor T_tensor, and spm_21sym only ever needs the top-r
+    # singular triplets of T_tensor. Rather than recomputing a partial SVD
+    # inside every one of those calls, compute a single partial SVD once
+    # for the largest rank being tested and reuse (slice) it everywhere,
+    # cutting len(rank_range) * n_seed_pairs * 2 SVDs down to 1.
+    r_max = max(rank_range)
+    T_mat = T_tensor.reshape(T_tensor.shape[0], -1)
+    precomputed_svd = partial_svd(T_mat, r_max)
+
     for r in rank_range:
 
         similarities_for_rank = []
-        
+
         # Test multiple random seed pairs
         for pair_idx in range(n_seed_pairs):
             # Generate different random seed pairs for each test
-            seed1 = pair_idx * 2 
+            seed1 = pair_idx * 2
             seed2 = pair_idx * 2 + 1
-            
+
             # First decomposition
             np.random.seed(seed1)
-            A_1, B_1 = spm_21sym(T_tensor, r)
-            
-            # Second decomposition  
+            A_1, B_1 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
+
+            # Second decomposition
             np.random.seed(seed2)
-            A_2, B_2 = spm_21sym(T_tensor, r)
+            A_2, B_2 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
             
             # Compute cosine similarity between A matrices
             cosine_simA, sim_list = similarity_measures(A_1, A_2)
@@ -106,28 +117,72 @@ def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,st
         return rank_range[np.where(avg_similarities>cos_sim_threshold)[0].max()]
 
 
+# Solves nnls(A_kr, T[:,:,i].flatten()) for every context i by reusing
+# one Cholesky factorization of A_kr's (r x r) Gram matrix across all n
+# right-hand sides, instead of re-digesting the full (m^2, r) matrix n
+# separate times. Exact: minimizing ||Ax-b||^2 over x>=0 is the same
+# problem as minimizing ||L^T x - y||^2 for L = chol(A^T A), y = L^-1
+# A^T b. Cuts the NNLS step from O(m^2 n r^2) to O(m^2 r^2 + m^2 n r).
+# Falls back to the direct per-context call if the (ridge-stabilized)
+# Gram matrix isn't safely positive-definite.
+def _nnls_batch(A_kr, T, r, n):
+    AtA = A_kr.T @ A_kr
+    eps = 1e-10 * np.trace(AtA) / r
+    try:
+        L = np.linalg.cholesky(AtA + eps * np.eye(r))
+    except np.linalg.LinAlgError:
+        L = None
+
+    B_nnls = np.zeros((n, r))
+    for i in range(n):
+        T_slice = T[:, :, i].flatten()
+        if L is not None:
+            y = np.linalg.solve(L, A_kr.T @ T_slice)
+            b_i, _ = nnls(L.T, y)
+        else:
+            b_i, _ = nnls(A_kr, T_slice)
+        B_nnls[i, :] = b_i
+    return B_nnls
+
+
 # input stack of covariance matrices T and rank r
 # output MCPCs (matrix A) and loadings (matrix B)
 
-def MCPCA_decompose(T,r, plot_A = False, plot_B = False):
+def MCPCA_decompose(T, r, plot_A=False, plot_B=False, verbose=True):
     m, _, n = T.shape
-    A, _ = spm_21sym(T,r)
+
+    if verbose:
+        est = estimate_time(m, n, r)
+        print(f"MCPCA_decompose: p={m}, k={n}, r={r}")
+        print(f"  estimated t_decompose: {est['t_decompose']:.2f}s "
+              f"(typically {est['t_decompose_low']:.2f}-{est['t_decompose_high']:.2f}s)")
+        print(f"  estimated t_nnls:      {est['t_nnls']:.2f}s "
+              f"(typically {est['t_nnls_low']:.2f}-{est['t_nnls_high']:.2f}s)")
+        print(f"  estimated t_total:     {est['t_total']:.2f}s "
+              f"(typically {est['t_total_low']:.2f}-{est['t_total_high']:.2f}s)")
+        print("  (real/noisy data can run well beyond this range -- size-only estimate)")
+
+    t0 = _time.perf_counter()
+    A, _ = spm_21sym(T, r, verbose=verbose)
+    t_decompose_actual = _time.perf_counter() - t0
+    if verbose:
+        print(f"  actual t_decompose:    {t_decompose_actual:.2f}s")
+
     # Reshape tensor for matrix operations
     T_mat = T.reshape(m, -1)  # m × (m*n)
-    
+
     # Compute Khatri-Rao product A ⊙ A
     A_kr = (A.reshape((-1,1,r)) * A.reshape((1,-1,r))).reshape(m**2,r)
-    
-    B_nnls = np.zeros((n, r))
-    # Solve for each context (row of B) separately
-    for i in range(n):
-        # Extract the i-th slice: T[:,:,i]
-        T_slice = T[:, :, i].flatten()  # Flatten to vector of length m²
-        
-        # Solve non-negative least squares: min ||A_kr * b_i - T_slice||²
-        # subject to b_i >= 0
-        b_i, residual = nnls(A_kr, T_slice)
-        B_nnls[i, :] = b_i
+
+    # Solve for each context (row of B) separately -- see _nnls_batch
+    # for why this reuses one shared factorization instead of calling
+    # nnls(A_kr, ...) fresh for every context.
+    t0 = _time.perf_counter()
+    B_nnls = _nnls_batch(A_kr, T, r, n)
+    t_nnls_actual = _time.perf_counter() - t0
+    if verbose:
+        print(f"  actual t_nnls:         {t_nnls_actual:.2f}s")
+        print(f"  actual t_total:        {t_decompose_actual + t_nnls_actual:.2f}s")
 
     if plot_A:
         norm = TwoSlopeNorm(vcenter=0)
