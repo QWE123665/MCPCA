@@ -1,5 +1,7 @@
+import time as _time
 import numpy as np
 from .SPM21 import spm_21sym, partial_svd
+from .estimate_time import estimate_time
 from scipy.optimize import nnls
 import seaborn as sns
 import matplotlib.pyplot as plt
@@ -146,9 +148,26 @@ def _nnls_batch(A_kr, T, r, n):
 # input stack of covariance matrices T and rank r
 # output MCPCs (matrix A) and loadings (matrix B)
 
-def MCPCA_decompose(T,r, plot_A = False, plot_B = False):
+def MCPCA_decompose(T, r, plot_A=False, plot_B=False, verbose=True):
     m, _, n = T.shape
-    A, _ = spm_21sym(T,r)
+
+    if verbose:
+        est = estimate_time(m, n, r)
+        print(f"MCPCA_decompose: p={m}, k={n}, r={r}")
+        print(f"  estimated t_decompose: {est['t_decompose']:.2f}s "
+              f"(typically {est['t_decompose_low']:.2f}-{est['t_decompose_high']:.2f}s)")
+        print(f"  estimated t_nnls:      {est['t_nnls']:.2f}s "
+              f"(typically {est['t_nnls_low']:.2f}-{est['t_nnls_high']:.2f}s)")
+        print(f"  estimated t_total:     {est['t_total']:.2f}s "
+              f"(typically {est['t_total_low']:.2f}-{est['t_total_high']:.2f}s)")
+        print("  (real/noisy data can run well beyond this range -- size-only estimate)")
+
+    t0 = _time.perf_counter()
+    A, _ = spm_21sym(T, r, verbose=verbose)
+    t_decompose_actual = _time.perf_counter() - t0
+    if verbose:
+        print(f"  actual t_decompose:    {t_decompose_actual:.2f}s")
+
     # Reshape tensor for matrix operations
     T_mat = T.reshape(m, -1)  # m × (m*n)
 
@@ -158,7 +177,12 @@ def MCPCA_decompose(T,r, plot_A = False, plot_B = False):
     # Solve for each context (row of B) separately -- see _nnls_batch
     # for why this reuses one shared factorization instead of calling
     # nnls(A_kr, ...) fresh for every context.
+    t0 = _time.perf_counter()
     B_nnls = _nnls_batch(A_kr, T, r, n)
+    t_nnls_actual = _time.perf_counter() - t0
+    if verbose:
+        print(f"  actual t_nnls:         {t_nnls_actual:.2f}s")
+        print(f"  actual t_total:        {t_decompose_actual + t_nnls_actual:.2f}s")
 
     if plot_A:
         norm = TwoSlopeNorm(vcenter=0)

@@ -6,6 +6,14 @@ from scipy.linalg import svd
 from scipy.sparse.linalg import svds
 from time import time
 from math import sqrt
+import sys
+
+
+def _fmt_hms(seconds):
+    """tqdm-style m:ss / h:mm:ss, for the verbose progress bar."""
+    m, s = divmod(int(seconds), 60)
+    h, m = divmod(m, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
 def partial_svd(T, r):
@@ -111,6 +119,11 @@ def spm_21sym(T, r=None, **kwargs):
                          ('return_stats', False, isbool),
                          ('lsq_refine', None, None),
                          ('precomputed_svd', None, None),
+                         # Prints a one-line progress indicator after each
+                         # of the r components is deflated -- the natural
+                         # unit of progress here, since each outer loop
+                         # iteration extracts exactly one component.
+                         ('verbose', False, isbool),
                          # Benchmarking/testing hook: forces the pre-optimization
                          # full-SVD code path even when r is given, so the exact
                          # same downstream (power method + deflation) code can be
@@ -169,11 +182,12 @@ def spm_21sym(T, r=None, **kwargs):
     A = np.zeros((m, r))
     B = np.zeros((n, r))
     l = np.zeros((r,))
-    
+
     stats = []
+    t_start = time() if opts.verbose else None
 
     for k in range(r):
-        
+
         statsk = []
         
         for tries in range(opts.ntries):
@@ -228,8 +242,20 @@ def spm_21sym(T, r=None, **kwargs):
 
         A[:, k] = Ak
         B[:, k] = Bk
-    
-    if opts.lsq_refine == "B":    
+
+        if opts.verbose:
+            done = k + 1
+            elapsed = time() - t_start
+            remaining = elapsed / done * (r - done)
+            pct = int(100 * done / r)
+            bar_width = 20
+            filled = int(bar_width * done / r)
+            bar = '█' * filled + ' ' * (bar_width - filled)
+            end = '\n' if done == r else ''
+            print(f"\r{pct:3d}%|{bar}| {done}/{r} [{_fmt_hms(elapsed)}<{_fmt_hms(remaining)}]",
+                  end=end, file=sys.stderr, flush=True)
+
+    if opts.lsq_refine == "B":
         G = np.square(np.dot(A.T, A))
         B = np.linalg.solve(G, np.dot(khatri_rao_power(A, 2).T, np.reshape(T, (-1, n)))).T
     elif opts.lsq_refine == "lambda":
