@@ -1,0 +1,7 @@
+# produced data: rebuild with make_data.py and luca.ipynb
+data/
+results/
+outputs/
+# LLM labelling inputs and outputs (prompts, responses, labels)
+interpret_mcpc/**/*.json
+interpret_mcpc/**/*.csv
