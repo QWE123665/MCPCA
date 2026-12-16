@@ -1,19 +1,29 @@
-"""Combine the three models' labels (Claude Sonnet, Claude Haiku, Codex) into one consensus label
-per MCPC pole (Supplementary Table S3, Supplementary Figure SI-3).
+"""Merge the Sonnet, Haiku and Codex label tables into the consensus label of each MCPC pole
+-> tcga_mcpc32_consensus_labels.csv (Supplementary Table S3, Supplementary Figure SI-3).
 
-Model names are free text, so each pole is classified by reading the three analyses:
-'unanimous' (same biological theme, confidence may differ), 'majority' (two agree; the dissent is
-recorded in the note) or 'split' (no agreement; flagged for manual review). consensus_score is the
-mean of the three model scores, as a rough confidence summary.
-
-Input : merged_three_model_labels.csv (merge_labels.py). Ids use MCPC numbers 1-32.
-Output: mcpc_rank32_consensus_labels.csv
+The consensus labels in SYNTHESIS are written by hand from the three models' names and analyses.
+Each pole is classified as 'unanimous' (same biological theme, confidence may differ),
+'majority' (two agree; the dissent is recorded in the note) or 'split' (no agreement).
+mean_score is the mean of the three model scores. Ids use MCPC numbers 1-32.
 """
 from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-merged = pd.read_csv(HERE / 'merged_three_model_labels.csv').set_index('id')
+ROOT = HERE.parent
+
+sonnet = pd.read_csv(ROOT / 'claude/tcga_mcpc32_claude_sonnet_labels.csv')
+haiku = pd.read_csv(ROOT / 'claude/tcga_mcpc32_claude_haiku_labels.csv')
+codex = pd.read_csv(ROOT / 'codex/tcga_mcpc32_codex_labels.csv')
+
+sonnet = sonnet.rename(columns={'claude_sonnet_Name': 'sonnet_Name', 'claude_sonnet_Score': 'sonnet_Score'})
+haiku = haiku.rename(columns={'claude_haiku_Name': 'haiku_Name', 'claude_haiku_Score': 'haiku_Score'})
+
+merged = (sonnet[['id', 'MCPC', 'direction', 'n_terms', 'sonnet_Name', 'sonnet_Score']]
+          .merge(haiku[['id', 'haiku_Name', 'haiku_Score']], on='id', validate='one_to_one')
+          .merge(codex[['id', 'codex_Name', 'codex_Score']], on='id', validate='one_to_one')
+          .set_index('id'))
+assert len(merged) == len(sonnet)
 
 # id -> (consensus_label, agreement, note)
 SYNTHESIS = {
@@ -93,6 +103,6 @@ for rid, (label, agreement, note) in SYNTHESIS.items():
     ))
 
 out = pd.DataFrame(rows)
-out.to_csv(HERE / 'mcpc_rank32_consensus_labels.csv', index=False)
+out.to_csv(HERE / 'tcga_mcpc32_consensus_labels.csv', index=False)
 print(out['agreement'].value_counts())
-print('\nSaved:', HERE / 'mcpc_rank32_consensus_labels.csv')
+print('\nSaved:', HERE / 'tcga_mcpc32_consensus_labels.csv')

@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Parse independent Codex responses using the vendored, unmodified GSAI parser."""
+"""Validate the Codex answers to ../prompts.json (responses_codex.json) and parse them with
+GSAI's unmodified process_analysis into tcga_mcpc32_codex_labels.csv.
+
+Stricter than ../claude/parse_responses.py: it checks that the answer ids match the poles, the
+`Process: <name> (<score>)` header, the score range, and that the fallback name and a zero score
+occur together.
+"""
 from pathlib import Path
 import json
 import re
 import sys
 
-# Prevent importing the vendored parser from writing bytecode outside codex/.
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 GSAI_SRC = HERE.parent / 'gsai_src'
@@ -58,7 +63,7 @@ def main():
     result = result[columns]
     if result.isna().any().any():
         raise ValueError('Unexpected missing joined or parsed values')
-    output = HERE / 'mcpc_rank32_codex_llm_labels.csv'
+    output = HERE / 'tcga_mcpc32_codex_labels.csv'
     result.to_csv(output, index=False)
     reloaded = pd.read_csv(output)
     assert len(reloaded) == len(metadata) and reloaded.columns.tolist() == columns
