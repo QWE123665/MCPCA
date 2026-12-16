@@ -1,0 +1,9 @@
+# produced data: rebuild with make_data.py, tcga.ipynb, the scripts below and make_figures.py
+data/
+results/
+outputs/
+make_data_*.out
+make_data_*.err
+# LLM labelling inputs and outputs (prompts, responses, labels)
+interpret_mcpc/**/*.json
+interpret_mcpc/**/*.csv
