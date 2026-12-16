@@ -1,0 +1,4 @@
+results/
+outputs/
+data_generation/*
+!data_generation/*.py

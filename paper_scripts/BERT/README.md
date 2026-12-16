@@ -1,0 +1,30 @@
+# BERT embeddings of “human”: MCPCA analysis
+
+MCPCA (rank 10, seed 18) of BERT embeddings of the word “human” in Project Gutenberg
+sentences. Two forms (Fiction, Science/Philosophy) × six 20-year periods (1800–1920)
+give 12 contexts. A book belongs to the period `(start, start+20]`.
+Factors studied: **MCPC4** and **MCPC8** (sorted indices).
+
+## Contents
+
+| Path | What it is |
+|---|---|
+| `bert.ipynb` | The analysis: covariance tensor → MCPCA fit → Figure 4 panels C–I → Tables S3–S4. Run top to bottom from this folder. |
+| `data_generation/` | Scripts and data that build the sentence/embedding files the notebook reads. |
+| `outputs/` | Figure 4 panels (`fig4C`–`fig4I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S3–S4 and their details). |
+| `results/` | The fitted `A`/`B`, the factor mapping and CSV tables. |
+
+## Data pipeline (`data_generation/`, run from that folder, in order)
+
+1. `extract_human_hf_dataset.py`: sentences containing “human” → `human_sentences.csv`
+2. `01_join_metadata.py`: book metadata and form labels → `ds_metadata.pkl` (needs `metadata.csv`)
+3. `02_compute_human_embeddings_mps.py`: BERT embeddings → `human_embeddings.npy`, `human_sentences_with_embeddings.parquet`
+4. `03_build_final_dataset.py`: periods and contexts → `human_sentences_final.parquet`, `human_embeddings_final.npy`
+
+The notebook reads only the two `*_final` files and `ds_metadata.pkl`.
+
+## Requirements
+
+The `mcpca` package from this repository (`../../src`), plus numpy, pandas, scipy,
+scikit-learn, matplotlib, seaborn and openpyxl. Steps 1–3 also need `datasets`, `nltk`,
+`torch` and `transformers`.
