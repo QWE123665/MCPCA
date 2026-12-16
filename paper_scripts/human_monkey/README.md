@@ -4,7 +4,7 @@ Single-cell expression from the middle temporal gyrus of human, chimp, gorilla, 
 
 | File | Role |
 |---|---|
-| `make_species_csv.R` | Downsamples and normalizes the Gillis lab Primate MTG data; writes `{species}_data.csv` |
+| `make_species_csv.R` | Selects cells (marmoset: library bi005.temp.rxn1; others: 10,000 downsampled) and log-normalizes the Primate MTG data; writes `{species}_data.csv` |
 | `make_data.py` | Gene filtering and 1000-component PCA; writes `data/` |
 | `human_monkey.ipynb` | MCPCA at rank 24, tree disagreement across ranks 2–30 and across 2–1000 PCs for the baselines |
 | `make_figures.py` | Supplementary figure 4, panels A–F |
@@ -22,7 +22,7 @@ The processed data used in the paper is in `human_monkey.zip` in the [MCPCA_data
 
 Unzip it here to run the notebook and `make_figures.py` directly.
 
-To rebuild `data/` from raw data: `{species}_SCT_UMI_expression_matrix.RDS`, SCTransform-normalized snRNA-seq of the primate middle temporal gyrus (Jorstad et al. 2023), from the [Gillis lab share](https://labshare.cshl.edu/shares/gillislab/resource/Primate_MTG_coexp/Great_Ape_Data/), or as `{species}_MTG_data.rds` from the [Toronto mirror](https://cocoblast.ccbr.utoronto.ca/files/Primate_MTG_data/) (rename to the pattern above). The R and PCA steps need a machine with more memory than a laptop.
+To rebuild `data/` from raw data: SCTransform-normalized snRNA-seq of the primate middle temporal gyrus (Jorstad et al. 2023), as `{species}_MTG_data.rds` from the [Toronto mirror](https://cocoblast.ccbr.utoronto.ca/files/Primate_MTG_data/) or `{species}_SCT_UMI_expression_matrix.RDS` from the [Gillis lab share](https://labshare.cshl.edu/shares/gillislab/resource/Primate_MTG_coexp/Great_Ape_Data/). `make_species_csv.R` reads either and needs Seurat 5. Run on the Toronto files, it reproduces the marmoset and rhesus CSVs used for the paper (same cells, genes and order; values within 1e-14). The R and PCA steps need a machine with more memory than a laptop.
 
 ## Run
 
