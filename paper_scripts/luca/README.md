@@ -25,7 +25,7 @@ Download the LuCA **extended** atlas as an `.h5ad` from CELLxGENE (dataset versi
    them. Recomputing the enrichment queries the Enrichr web service.
 3. `interpret_mcpc/` labels the two poles of MCPC8 from their significant gene sets with three
    LLMs (Claude Sonnet, Claude Haiku, Codex), using the prompt and parser code of GSAI
-   (`../tcga/interpret_mcpc/gsai_src/`, MIT license, see its `PROVENANCE.md`):
+   (`../TCGA/interpret_mcpc/gsai_src/`, MIT license, see its `PROVENANCE.md`):
    - `python build_gsai_input.py` reads Table S2 and writes one term list per pole
      (`gsai_input_terms.csv`).
    - `python build_prompts.py` writes `prompts.json`, the prompts given to all three models.

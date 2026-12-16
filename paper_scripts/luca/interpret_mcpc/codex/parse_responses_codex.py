@@ -14,7 +14,7 @@ import re
 import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-GSAI_SRC = HERE.parents[2] / 'tcga/interpret_mcpc/gsai_src'
+GSAI_SRC = HERE.parents[2] / 'TCGA/interpret_mcpc/gsai_src'
 sys.path.insert(0, str(GSAI_SRC))
 from utils.llm_analysis_utils import process_analysis
 import pandas as pd

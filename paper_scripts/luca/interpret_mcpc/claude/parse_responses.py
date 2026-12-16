@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / 'tcga/interpret_mcpc/gsai_src'))
+sys.path.insert(0, str(HERE.parents[2] / 'TCGA/interpret_mcpc/gsai_src'))
 from utils.llm_analysis_utils import process_analysis  # noqa: E402
 
 RESPONSES = {'sonnet': 'responses_sonnet.json', 'haiku': 'responses_haiku.json'}
