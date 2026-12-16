@@ -1,6 +1,6 @@
 # Human and monkey MTG: phylogenetic tree recovery
 
-Single-cell expression from the middle temporal gyrus of human, chimp, gorilla, marmoset and rhesus, projected onto 1000 shared PCs. MCPCA context loadings recover the primate phylogeny from rank 10 on; trees from PC means or PC variances never do, and flattened PC covariances need 34 PCs.
+Single-cell expression from the middle temporal gyrus of human, chimp, gorilla, marmoset and rhesus, projected onto 1000 shared PCs. MCPCA context loadings recover the primate phylogeny at every rank from 10 to 30; trees from PC means or PC variances never do, and flattened PC covariances need 34 PCs.
 
 | File | Role |
 |---|---|
