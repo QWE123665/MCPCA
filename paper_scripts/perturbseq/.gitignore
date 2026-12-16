@@ -1,0 +1,5 @@
+data/
+results/
+outputs/
+genesets/*
+!genesets/SOURCES.md
