@@ -1,0 +1,4 @@
+data/
+results/
+outputs/
+comparison_methods/*.mat
