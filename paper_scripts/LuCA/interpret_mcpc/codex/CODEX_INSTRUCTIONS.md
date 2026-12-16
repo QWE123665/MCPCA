@@ -1,6 +1,6 @@
 # Instructions for the Codex (GPT) interpretation run
 
-Paste the block below into Codex, started in `paper_scripts/luca/interpret_mcpc/`, after
+Paste the block below into Codex, started in `paper_scripts/LuCA/interpret_mcpc/`, after
 `prompts.json` has been built. Use a fresh session with no earlier MCPC context.
 
 ---
