@@ -38,4 +38,5 @@ Download the LuCA **extended** atlas as an `.h5ad` from CELLxGENE (dataset versi
      each pole, written by hand in that script. These are the pole interpretations of MCPC8
      used in the paper (`consensus/luca_mcpc8_consensus_labels.csv`).
 
-   Prompts, answers and label tables are not in git.
+   The input terms, prompts, model answers and label tables are kept in git: the answers
+   cannot be regenerated exactly.
