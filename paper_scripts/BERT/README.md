@@ -9,10 +9,23 @@ Factors studied: **MCPC4** and **MCPC8** (sorted indices).
 
 | Path | What it is |
 |---|---|
-| `bert.ipynb` | The analysis: covariance tensor → MCPCA fit → Figure 4 panels C–I → Tables S3–S4. Run top to bottom from this folder. |
+| `bert.ipynb` | The analysis: covariance tensor → MCPCA fit → Figure 4 panels C–I → Tables S6–S7. Run top to bottom from this folder. |
 | `data_generation/` | Scripts and data that build the sentence/embedding files the notebook reads. |
-| `outputs/` | Figure 4 panels (`fig4C`–`fig4I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S3–S4 and their details). |
+| `outputs/` | Figure 4 panels (`fig4C`–`fig4I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S6–S7 and their details). |
 | `results/` | The fitted `A`/`B`, the factor mapping and CSV tables. |
+
+## Data
+
+The processed data used in the paper is in [`BERT.zip`](https://drive.google.com/file/d/1-xYNFDznEHscid6_L9QQxcUsAna_-QCN/view?usp=drive_link) (in the [MCPCA_data Google Drive folder](https://drive.google.com/drive/folders/1aDvzXkTN8XeibHVKSMj-bgmHThXzBGho)):
+
+| File | Content |
+|---|---|
+| `data_generation/human_sentences_final.parquet` | 135,219 sentences with book title, author, year, form, period and context |
+| `data_generation/human_embeddings_final.npy` | 135,219 × 768 BERT embeddings of “human”, row-aligned with the parquet |
+| `data_generation/ds_metadata.pkl` | per-book Project Gutenberg subjects and form labels |
+| `data_generation/metadata.csv` | PG-19 book list (id, title, year, URL), the input of step 2 below |
+
+Unzip it here to run the notebook directly.
 
 ## Data pipeline (`data_generation/`, run from that folder, in order)
 
