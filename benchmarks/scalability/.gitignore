@@ -1,0 +1,5 @@
+results/
+figures/
+__pycache__/
+*.out
+*.err
