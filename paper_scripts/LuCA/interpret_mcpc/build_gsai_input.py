@@ -1,4 +1,4 @@
-"""Reshape the significant gene-set table written by luca.ipynb (Table S2: 251 terms
+"""Reshape the significant gene-set table written by luca.ipynb (Table S4: 251 terms
 for MCPC8 of the rank-12 decomposition) into one row of
 terms per direction, gsai_input_terms.csv, the input of the LLM labelling scripts."""
 from pathlib import Path
