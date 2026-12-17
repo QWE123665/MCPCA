@@ -34,8 +34,10 @@ Per (trial, p_reduced): sim_lifted_vs_full, sim_lifted_vs_true, and
 sim_full_vs_true (direct decomposition vs the truth; the same for every
 p_reduced within a trial).
 
-Each trial is seeded by its index (default_rng(trial)). Output is written
-trial by trial (a trial is only written once complete) and is resumable.
+Each trial is seeded by its index: default_rng(trial) draws the data, and
+every spm_21sym call gets random_state=trial, so reruns give identical
+numbers. Output is written trial by trial (a trial is only written once
+complete) and is resumable.
 
     python run_benchmark.py --trials 40 --workers 4      # -> results/pca_preprocessing_results.csv
 """
@@ -117,7 +119,7 @@ def run_trial(trial, p_reduced=P_REDUCED):
     A_true, W = make_ground_truth(rng)
     S, pooled = sample_statistics(A_true, W, rng)
 
-    A_full, _ = spm_21sym(S, R)
+    A_full, _ = spm_21sym(S, R, random_state=trial)
     sim_full_vs_true = similarity_measures(A_true, A_full, matching="global")[0]
 
     _, evecs = np.linalg.eigh(pooled)
@@ -127,7 +129,7 @@ def run_trial(trial, p_reduced=P_REDUCED):
     for pp in p_reduced:
         V = evecs[:, :pp]
         rank = min(pp, R)
-        A_red, _ = spm_21sym(reduce_tensor(V, S), rank)
+        A_red, _ = spm_21sym(reduce_tensor(V, S), rank, random_state=trial)
         A_lifted = V @ A_red
         rows.append(dict(trial=trial, p_reduced=pp, rank_fit=rank,
                          sim_lifted_vs_full=score(A_full, A_lifted),
