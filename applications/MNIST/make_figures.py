@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import PowerNorm
 from scipy.io import loadmat
 
-from make_data import load_mnist_train
+from make_data import load_mnist_train, patternimage
 
 HERE = Path(__file__).resolve().parent
 DATA, CMP, OUT = HERE / "data", HERE / "comparison_methods", HERE / "outputs"
@@ -43,10 +43,6 @@ PANEL_G = [("FFDIAG", "ffdiag_nonortho"), ("NLS", "tensorlab_nls"), ("PCA-STACK"
            ("QRJ1D", "qrj1d"), ("HOGSVD", "hogsvd")]
 S2_E = [("Jennrich", "jennrich"), ("MINF", "tensorlab_minf"), ("ALS", "tensorlab_als"),
         ("SVD", "svd"), ("PCA-C", "pca_c"), ("PCA-SVD", "pca_svd")]
-
-
-def patternimage(v):
-    return (v - v.min()).reshape(28, 28)
 
 
 def show(ax, v, interpolation="bicubic"):

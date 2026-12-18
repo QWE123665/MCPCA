@@ -43,6 +43,11 @@ GRASS, CLOUD = "n12102133", "n09247410"
 N = 10000
 
 
+def patternimage(v):
+    """A 784-vector (an image or a component) as a 28 x 28 image, shifted to start at 0."""
+    return (v - v.min()).reshape(28, 28)
+
+
 def load_mnist_train():
     path = Path.home() / ".keras" / "datasets" / "mnist.npz"
     if not path.exists():

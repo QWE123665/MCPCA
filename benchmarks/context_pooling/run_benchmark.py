@@ -69,7 +69,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
 import numpy as np
 from mcpca._spm import spm_21sym
-from mcpca.MCPCA_core import similarity_measures
+from mcpca.MCPCA_core import cov_tensor, similarity_measures
 
 P = 100
 R_TRUE = 10
@@ -131,10 +131,6 @@ def draw_trial(seed):
     }
     return A, X0, dirs
 
-
-def cov_tensor(groups):
-    """Stack empirical covariances of a list of (n_i, P) sample sets."""
-    return np.stack([np.cov(g, rowvar=False) for g in groups], axis=2)
 
 
 def decomposition_seed(trial, tie, spread, grouping, r_fit):
