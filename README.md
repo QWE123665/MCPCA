@@ -5,29 +5,32 @@ This repository implements **Multi-Context Principal Component Analysis (MCPCA)*
 
 ## Installation
 
-From the repository root, install the package into your current Python environment (Python >= 3.10):
+Install from PyPI (Python >= 3.10):
 
 ```bash
-pip install .
+pip install mcpca
 ```
 
-This installs the package as mcpca, together with numpy, scipy, matplotlib and scikit-learn. Add the `fast` extra to also install numba, which compiles the inner power-method loop (mcpca runs without it, more slowly):
+This installs mcpca together with numpy, scipy, matplotlib and scikit-learn. Add the `fast` extra to also install numba, which compiles the inner power-method loop (mcpca runs without it, more slowly):
 
 ```bash
-pip install ".[fast]"
+pip install "mcpca[fast]"
 ```
 
-For development (recommended):
+To work on the code, or to run the paper's experiments in `applications/` and `benchmarks/`, clone this repository and install it in editable mode:
 
 ```bash
-pip install -e .
+git clone https://github.com/QWE123665/MCPCA.git
+cd MCPCA
+pip install -e ".[fast,test]"
+pytest tests
 ```
 ---
 
 
 ## What MCPCA learns
 
-Given $k$ datasets sharing $p$ features, MCPCA learns the following objects.
+Given `k` datasets sharing `p` features, MCPCA learns the following objects.
 
 ---
 
@@ -73,7 +76,7 @@ A synthetic data illustration is available at tests/test.py .
 
 ### 1. Prepare your data
 
-The data in each context should be a 2D NumPy array of shape $(N_i, p)$ with the **same number of features** $p$ across contexts:
+The data in each context should be a 2D NumPy array of shape `(N_i, p)` with the **same number of features** `p` across contexts:
 
 ```python
 import numpy as np
@@ -237,7 +240,7 @@ Without raw data, pass `context_sizes` (samples per context) for a Wishart boots
 
 ## Acknowledgements
 
-The tensor solver (`src/mcpca/_spm.py`, with `_utils.py` and `_compile.py`) is adapted from the [SPM repository](https://github.com/joaompereira/SPM) by João M. Pereira and Joe Kileel (MIT License; its notice is included in [`LICENSE`](LICENSE)). It implements the subspace power method of
+The tensor solver (`src/mcpca/_spm.py`, with `_utils.py` and `_compile.py`) is adapted from the [SPM repository](https://github.com/joaompereira/SPM) by João M. Pereira and Joe Kileel (MIT License; its notice is included in [`LICENSE`](https://github.com/QWE123665/MCPCA/blob/main/LICENSE)). It implements the subspace power method of
 
 - J. Kileel, J. M. Pereira, [Subspace power method for symmetric tensor decomposition](https://doi.org/10.1007/s11075-025-02165-y), *Numerical Algorithms*, 2025.
 - K. Wang, J. M. Pereira, J. Kileel, A. Seigal, [Multi-subspace power method for decomposing all tensors](https://arxiv.org/abs/2510.18627), arXiv:2510.18627, 2025.
