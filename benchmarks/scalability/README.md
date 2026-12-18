@@ -53,8 +53,10 @@ and Perturb-seq (1000, 1853, 15).
 | `submit_*.sbatch` | FASRC launchers for the three scripts above. |
 | `make_figures.py` | Figure -> `figures/runtime_scaling.{png,pdf}`. |
 
-`results/` and `figures/` are git-ignored. Runtimes depend on the machine; all
-runs use 4 cores on FASRC. From this folder on the cluster:
+`results/` and `figures/` are git-ignored. Runtimes depend on the machine, so
+every launcher runs on FASRC's `sapphire` partition with 4 cores and 4 BLAS
+threads (`OMP_NUM_THREADS=4`), the synthetic sweeps and the real datasets
+alike. From this folder on the cluster:
 
 ```
 sbatch submit_matched_noise.sbatch              # mnist, hm, tcga, luca, bert (32 GB each)
