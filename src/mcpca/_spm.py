@@ -121,10 +121,6 @@ def spm_21sym(T, r=None, **kwargs):
                 objective f satisfies 1 - f < ftol (default: 1e-2).
             return_stats (bool): Also return per-component statistics
                 (default: False).
-            lsq_refine (str or None): None (default) returns B as the
-                unit-norm power-method vectors scaled by each component's
-                weight. 'B' instead solves for B by least squares given A.
-                Any other value behaves like None.
             precomputed_svd (tuple or None): (U, D, Vt) holding at least the
                 top-r singular triplets of the m x (m*n) unfolding, in
                 descending order, e.g. from partial_svd. Reused instead of
@@ -151,7 +147,6 @@ def spm_21sym(T, r=None, **kwargs):
                          ('eigtol', 1e-8, pos),
                          ('ftol', 1e-2, pos),
                          ('return_stats', False, isbool),
-                         ('lsq_refine', None, None),
                          ('precomputed_svd', None, None),
                          ('random_state', None, None),
                          # Prints a one-line progress indicator after each
@@ -293,11 +288,7 @@ def spm_21sym(T, r=None, **kwargs):
             print(f"\r{pct:3d}%|{bar}| {done}/{r} [{_fmt_hms(elapsed)}<{_fmt_hms(remaining)}]",
                   end=end, file=sys.stderr, flush=True)
 
-    if opts.lsq_refine == "B":
-        G = np.square(np.dot(A.T, A))
-        B = np.linalg.solve(G, np.dot(khatri_rao_power(A, 2).T, np.reshape(T, (-1, n)))).T
-    else:
-        B *= np.expand_dims(l, axis=0)
+    B *= np.expand_dims(l, axis=0)
     
     if opts.return_stats:
         return A, B, stats
@@ -342,15 +333,7 @@ if __name__ == '__main__':
     T_ = np.dot(khatri_rao_power(A_, 2), B_.T).reshape(m, m, n)
     print("Error:", np.linalg.norm(T.reshape(-1) -
           T_.reshape(-1)) / np.linalg.norm(T.reshape(-1)))
-    
-    print(":: SPM (B lsq refine) ::")
-    start = time()
-    A_, B_, stats = spm_21sym(T_noisy, r=r, maxiter=5000, ntries=3,
-                       gradtol=1e-10, ftol=1e-1, return_stats=True, lsq_refine='B')
-    print("Time taken:", time() - start)
-    T_ = np.dot(khatri_rao_power(A_, 2), B_.T).reshape(m, m, n)
-    print("Error:", np.linalg.norm(T.reshape(-1) -
-          T_.reshape(-1)) / np.linalg.norm(T.reshape(-1)))
+
     
 
     

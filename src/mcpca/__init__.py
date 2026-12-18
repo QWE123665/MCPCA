@@ -7,9 +7,10 @@ Main entry points:
 - cov_tensor: stack per-context sample covariances into that tensor.
 - run_rank_selection, robustness_scores: choose the rank.
 - similarity_measures: match and compare two sets of components (Ascore).
-- plot_A, plot_B: heatmaps of the factors.
+- plot_B: heatmap of the context loadings.
+- pca_reduce: shared PCA preprocessing; keeps the basis to map results back.
 
-Submodules: MCPCA_core, rank_selection, plotting, estimate_time. Modules
+Submodules: MCPCA_core, rank_selection, plotting, preprocessing, estimate_time. Modules
 starting with an underscore (_spm, _nnls, _utils, _compile) are internal.
 """
 
@@ -20,10 +21,11 @@ try:
 except PackageNotFoundError:
     __version__ = "0.1.0"
 
-from . import MCPCA_core, estimate_time, plotting, rank_selection
+from . import MCPCA_core, estimate_time, plotting, preprocessing, rank_selection
 from .MCPCA_class import MCPCA
 from .MCPCA_core import cov_tensor, fit_covariance, fit_tensor, similarity_measures
-from .plotting import plot_A, plot_B
+from .plotting import plot_B
+from .preprocessing import PCAReduction, pca_reduce
 from .rank_selection import robustness_scores, run_rank_selection
 
 __all__ = [
@@ -34,11 +36,13 @@ __all__ = [
     "similarity_measures",
     "run_rank_selection",
     "robustness_scores",
-    "plot_A",
     "plot_B",
+    "pca_reduce",
+    "PCAReduction",
     "MCPCA_core",
     "rank_selection",
     "plotting",
+    "preprocessing",
     "estimate_time",
     "__version__",
 ]

@@ -74,7 +74,8 @@ class DecompCache:
             os.makedirs(cache_dir, exist_ok=True)
 
     def _disk_path(self, rank, key):
-        return os.path.join(self.cache_dir, f"{self.tag}_r{rank}_{key}.npy")
+        # "_rng": decompositions seeded with their own generator (spm_21sym random_state)
+        return os.path.join(self.cache_dir, f"{self.tag}_r{rank}_{key}_rng.npy")
 
     def get_or_compute(self, rank, key, compute_fn):
         mk = (rank, key)
@@ -198,8 +199,7 @@ def run_rank_selection(T, rank_min, rank_max, step=1, seeds=10, boot=10, gap=5,
     def decompose(T_arg, precomputed_svd, rank, key):
         def compute():
             seed = key if isinstance(key, int) else fixed_seed
-            np.random.seed(seed)
-            A, _ = spm_21sym(T_arg, rank, precomputed_svd=precomputed_svd)
+            A, _ = spm_21sym(T_arg, rank, precomputed_svd=precomputed_svd, random_state=seed)
             return A
         return cache.get_or_compute(rank, key, compute)
 
@@ -286,8 +286,7 @@ def run_rank_selection(T, rank_min, rank_max, step=1, seeds=10, boot=10, gap=5,
             boot_pairs = []
             for b, (T_boot, svd_boot) in enumerate(boot_tensors):
                 def compute_boot():
-                    np.random.seed(fixed_seed)
-                    A, _ = spm_21sym(T_boot, r, precomputed_svd=svd_boot)
+                    A, _ = spm_21sym(T_boot, r, precomputed_svd=svd_boot, random_state=fixed_seed)
                     return A
                 A_boot = cache.get_or_compute(r, f"boot{b}", compute_boot)
                 boot_pairs.append(similarity_measures(A_fixed, A_boot)[0])
