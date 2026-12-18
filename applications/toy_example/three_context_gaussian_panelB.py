@@ -3,7 +3,7 @@
 Each context c is drawn from N(mean_c, A0 diag(B0_c) A0^T + sigma^2 I), i.e. exactly the
 MCPCA generative model. Colors are taken from the tensor schematic (purple / orange / green).
 
-Run from anywhere:  python paper_scripts/toy_example/three_context_gaussian_panelB.py
+Run from anywhere:  python applications/toy_example/three_context_gaussian_panelB.py
 """
 from pathlib import Path
 import os, sys

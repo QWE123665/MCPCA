@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 *.nbc
 *.nbi
+
+# figure mockups, not part of the paper code
+applications/cov_cartoon_mockups/
