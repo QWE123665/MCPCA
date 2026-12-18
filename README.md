@@ -189,9 +189,13 @@ import mcpca
 mcpca.plot_B(model.loadings_)                          # the loadings as they are
 mcpca.plot_B(model.loadings_, normalize="component")   # each component scaled to its largest loading
 mcpca.plot_B(model.loadings_, normalize="context")     # each context scaled to its largest loading
+mcpca.plot_B(model.loadings_, normalize="zscore")      # each component standardized (mean 0, sd 1)
+
+mcpca.plot_B(model.loadings_, sort=True)               # components ordered by total loading, largest first
+mcpca.plot_B(model.loadings_, normalize="zscore", vmin=-0.2, vmax=2)   # fix the colour range
 ```
 
-B is nonnegative, so it is drawn white to red from 0. If B is a pandas DataFrame, its index and columns label the contexts and components. `plot_B` returns the Matplotlib `Axes` and accepts `ax=` to draw into an existing figure. For other plots, use `model.loadings_` and `model.components_` directly.
+Colours run white to red; `vmin` and `vmax` set the values drawn white and darkest red (by default 0 and the largest value, or the z-score range). Sorted components keep their original numbers as labels. If B is a pandas DataFrame, its index and columns label the contexts and components. `plot_B` returns the Matplotlib `Axes` and accepts `ax=` to draw into an existing figure. For other plots, use `model.loadings_` and `model.components_` directly.
 
 ### 5. Covariance matrix mode
 

@@ -56,6 +56,27 @@ def test_plot_B_raw_and_scaled(truth):
         mcpca.plot_B(B, normalize="row")
 
 
+def test_plot_B_zscore_and_color_range(truth):
+    _, B = truth
+    Z = drawn(mcpca.plot_B(B, normalize="zscore"))
+    np.testing.assert_allclose(Z, (B - B.mean(axis=0)) / B.std(axis=0, ddof=1))
+    assert mcpca.plot_B(B, normalize="zscore").images[0].get_clim() == (Z.min(), Z.max())
+    assert mcpca.plot_B(B, normalize="zscore", vmin=-0.2, vmax=2).images[0].get_clim() == (-0.2, 2)
+    assert mcpca.plot_B(B, vmax=1.5).images[0].get_clim() == (0, 1.5)
+
+
+def test_plot_B_sort_by_total_loading(truth):
+    _, B = truth
+    order = np.argsort(-B.sum(axis=0), kind="stable")
+    ax = mcpca.plot_B(B, sort=True)
+    np.testing.assert_allclose(drawn(ax), B[:, order])
+    assert [t.get_text() for t in ax.get_xticklabels()] == [str(j + 1) for j in order]
+    frame = pd.DataFrame(B, columns=["F1", "F2", "F3"])
+    ax = mcpca.plot_B(frame, sort=True, normalize="component")
+    assert [t.get_text() for t in ax.get_xticklabels()] == [f"F{j + 1}" for j in order]
+    np.testing.assert_allclose(drawn(ax).max(axis=0), 1.0)
+
+
 def test_plot_B_labels_from_a_dataframe(truth):
     _, B = truth
     frame = pd.DataFrame(B, index=[f"ctx{i}" for i in range(K)], columns=["F1", "F2", "F3"])
