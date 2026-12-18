@@ -8,6 +8,7 @@ Semi-synthetic contexts: grass/cloud texture patches, with blended MNIST digits 
 | `mnist_mcpca_rank18.ipynb` | Covariance tensor, MCPCA decomposition, PCA-SVD and PCA-C baselines |
 | `comparison_methods/run_comparison_methods.m` | MATLAB comparison methods (HOGSVD, Jennrich, SVD, PCA-STACK, FFDIAG, QRJ1D, Tensorlab ALS/NLS/MINF) |
 | `make_figures.py` | Main-figure panels E, F, G and supplementary figure S2 panels D, E |
+| `rank_selection/` | Robustness-based choice of rank 18 (SI rank-selection figure, panel a); see its README |
 
 ## Data
 

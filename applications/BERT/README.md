@@ -13,6 +13,7 @@ Factors studied: **MCPC4** and **MCPC8** (sorted indices).
 | `data_generation/` | Scripts and data that build the sentence/embedding files the notebook reads. |
 | `outputs/` | Figure 4 panels (`fig4C`–`fig4I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S6–S7 and their details). |
 | `results/` | The fitted `A`/`B`, the factor mapping and CSV tables. |
+| `rank_selection/` | Robustness-based choice of rank 10 (SI rank-selection figure, panel c); see its README. |
 
 ## Data
 

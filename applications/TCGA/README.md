@@ -24,7 +24,7 @@ enter the PCA and the covariance tensor as all-zero profiles.
    expression of the PAAD, LUAD and HNSC tumors used in `survival/`.
 2. `tcga.ipynb` fits the rank-32 decomposition (about 7 minutes) and writes `results/A.npy`,
    `B.pkl`, `factor_order.csv`, `gene_loadings.pkl` and `sample_scores.pkl`. The rank comes
-   from `../rank_selection`. It then runs the survival scripts (step 5) and draws Figure 3B-G
+   from `rank_selection/` (robustness-based rank selection, SI figure panel b). It then runs the survival scripts (step 5) and draws Figure 3B-G
    and Supplementary Figure SI-3 into `outputs/`. SI-3 needs the consensus labels of step 4.
 3. `enrichment/run_gsea.py` runs Enrichr on the 200 highest and lowest genes of every MCPC
    (about 30 minutes, uses the Enrichr web service). `enrichment/filter_significant_genesets.py`
