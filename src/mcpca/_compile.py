@@ -1,3 +1,9 @@
+"""numba compilation when available, plain Python otherwise.
+
+Adapted from python/compiler_options.py in the SPM repository by Joao M. Pereira and Joe Kileel,
+https://github.com/joaompereira/SPM (MIT License, Copyright (c) 2022 Joao M
+Pereira, Joe Kileel; the full notice is in this package's LICENSE).
+"""
 from warnings import warn
 
 try:

@@ -1,19 +1,57 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcpca"
 version = "0.1.0"
-description = "Multi-context Principal Component Analysis"
+description = "Multi-context principal component analysis: recover shared axes of vairation across subsets of contexts" 
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Kexin Wang" }]
+keywords = [
+    "PCA",
+    "principal component analysis",
+    "tensor decomposition",
+    "covariance",
+    "multi-context",
+    "dimensionality reduction",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.10",
+    "matplotlib>=3.5",
+    "scikit-learn>=1.1",
+]
+
+[project.optional-dependencies]
+# numba compiles the power-method kernel; without it mcpca runs, more slowly.
+fast = ["numba>=0.57"]
+test = ["pytest>=7", "pandas"]
+
+[project.urls]
+Homepage = "https://github.com/QWE123665/MCPCA"
+Source = "https://github.com/QWE123665/MCPCA"
+Issues = "https://github.com/QWE123665/MCPCA/issues"
+Paper = "https://arxiv.org/abs/2601.15239"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-

@@ -1,3 +1,9 @@
+"""Subspace power method for tensors symmetric in two modes (spm_21sym).
+
+Adapted from python/part_sym_SPM.py in the SPM repository by Joao M. Pereira and Joe Kileel,
+https://github.com/joaompereira/SPM (MIT License, Copyright (c) 2022 Joao M
+Pereira, Joe Kileel; the full notice is in this package's LICENSE).
+"""
 import numpy as np
 from ._utils import khatri_rao_power, \
     option_parser, compiler_decorator, pos, isbool, \
