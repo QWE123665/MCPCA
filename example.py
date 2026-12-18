@@ -33,5 +33,11 @@ results = mcpca.run_rank_selection(T, 1, 10, seeds=10, boot=10, gap=2,
 for r, score in mcpca.robustness_scores(results, threshold=0.9).items():
     print(f"rank {r}: robustness score {score:.3f}")
 
-A, B = mcpca.fit_tensor(T, r_true)
-print('Ascore against the true directions:', mcpca.similarity_measures(A_true, A)[0])
+
+model = mcpca.MCPCA(n_components=r_true, random_state=0).fit(X_list)
+A1, B1 = model.components_, model.loadings_
+print('Ascore against the true directions:', mcpca.similarity_measures(A_true, A1)[0])
+
+
+A2, B2 = mcpca.fit_tensor(T, r_true, random_state=0)
+print('Ascore against the true directions:', mcpca.similarity_measures(A_true, A2)[0])
