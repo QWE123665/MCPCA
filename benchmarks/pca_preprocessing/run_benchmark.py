@@ -55,7 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
 
 import numpy as np
-from mcpca.SPM21 import spm_21sym
+from mcpca._spm import spm_21sym
 from mcpca.MCPCA_core import similarity_measures
 
 

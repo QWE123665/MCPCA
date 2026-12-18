@@ -2,7 +2,7 @@
 Shared pieces of the scalability benchmark: a synthetic noisy rank-r tensor,
 a timed MCPCA decomposition, and its reconstruction error.
 
-The timed decomposition is the two steps of `mcpca.MCPCA_decompose(T, r)`
+The timed decomposition is the two steps of `mcpca.fit_tensor(T, r)`
 with its defaults: `spm_21sym` (t_svd) and the batched NNLS fit of B
 (t_nnls), timed separately.
 """
@@ -13,9 +13,9 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))
-from mcpca.SPM21 import spm_21sym  # noqa: E402
-from mcpca.MCPCA_core import _nnls_batch  # noqa: E402
-from mcpca.myutils import khatri_rao_power  # noqa: E402
+from mcpca._spm import spm_21sym  # noqa: E402
+from mcpca._nnls import nnls_batch  # noqa: E402
+from mcpca._utils import khatri_rao_power  # noqa: E402
 
 
 def make_tensor(p, k, r, rng, noise_rel):
@@ -46,7 +46,7 @@ def decompose_timed(T, r):
 
     A_kr = (A.reshape((-1, 1, r)) * A.reshape((1, -1, r))).reshape(p * p, r)
     t0 = time.perf_counter()
-    B = _nnls_batch(A_kr, T, r, n)
+    B = nnls_batch(A_kr, T, r, n)
     t_nnls = time.perf_counter() - t0
 
     return A, B, t_svd, t_nnls

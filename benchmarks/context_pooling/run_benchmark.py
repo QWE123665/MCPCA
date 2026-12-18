@@ -68,7 +68,7 @@ os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
 import numpy as np
-from mcpca.SPM21 import spm_21sym
+from mcpca._spm import spm_21sym
 from mcpca.MCPCA_core import similarity_measures
 
 P = 100

@@ -45,7 +45,7 @@ for mean, b in zip(means, B_true):
 # ---------------------------------------------------------------- fits
 np.random.seed(SEED)
 T = mcpca.cov_tensor(X)
-A, B = mcpca.MCPCA_decompose(T, 2, verbose=False)
+A, B = mcpca.fit_tensor(T, 2, verbose=False)
 s = np.linalg.norm(A, axis=0); A, B = A / s, B * s**2
 r, c = linear_sum_assignment(-np.abs(A_true.T @ A)); A = A[:, c[np.argsort(r)]]
 A *= np.where(np.sum(A * A_true, axis=0) >= 0, 1., -1.)

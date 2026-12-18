@@ -55,9 +55,9 @@ from scipy.linalg import pinv as scipy_pinv
 from scipy.linalg import svd as scipy_svd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from mcpca.SPM21 import spm_21sym, partial_svd  # noqa: E402
+from mcpca._spm import spm_21sym, partial_svd  # noqa: E402
 from mcpca.MCPCA_core import similarity_measures  # noqa: E402
-from mcpca.myutils import khatri_rao_power  # noqa: E402
+from mcpca._utils import khatri_rao_power  # noqa: E402
 
 
 # ----------------------------------------------------------------------
@@ -97,10 +97,10 @@ def add_noise(T, noise_rel, rng):
 
 def solve_B(A, T):
     """Btranspose = pinv(khatri_rao(A,A)) @ T.reshape(n^2, k) -- shared by
-    every method below except MSPM (which fits B via _nnls_batch inside
-    MCPCA_decompose; here B is unconstrained, matching every MATLAB
+    every method below except MSPM (which fits B via mcpca._nnls.nnls_batch inside
+    fit_tensor; here B is unconstrained, matching every MATLAB
     baseline's B step, none of which impose non-negativity). Uses a plain
-    numpy Khatri-Rao (not myutils.khatri_rao_power, which is numba-jitted
+    numpy Khatri-Rao (not mcpca._utils.khatri_rao_power, which is numba-jitted
     and requires contiguous input -- A here often isn't, e.g. straight out
     of np.linalg.eig)."""
     n, r = A.shape

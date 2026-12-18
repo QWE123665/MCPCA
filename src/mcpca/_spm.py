@@ -1,11 +1,10 @@
 import numpy as np
-from .myutils import khatri_rao_power, khatri_rao_product, \
-    option_parser, compiler_decorator, prange, pos, isbool, \
+from ._utils import khatri_rao_power, \
+    option_parser, compiler_decorator, pos, isbool, \
     dormqr, lapack, norm
 from scipy.linalg import svd
 from scipy.sparse.linalg import svds
 from time import time
-from math import sqrt
 import sys
 
 
@@ -91,22 +90,58 @@ def power_method_iteration(Vt, maxiter, gradtol, Ak, Bk):
     
 def spm_21sym(T, r=None, **kwargs):
     """
-    Decompose symmetric even order tensor using subspace power method.
+    Decompose an m x m x n tensor, symmetric in its first two modes, with
+    the subspace power method:
+
+        T[i, j, c] ~= sum_k A[i, k] * A[j, k] * B[c, k]
+
+    T is unfolded to m x (m*n) and its top-r left/right singular subspaces
+    are taken. Components are then extracted one at a time: a power
+    iteration finds (A[:, k], B[:, k]) in the current subspace, and the
+    subspace is deflated by that component before the next one. Initial
+    vectors come from `random_state`, or from numpy's global random state
+    when it is None (then seed with np.random.seed(...) to reproduce).
 
     Parameters:
-        T (ndarray): Tensor of dimension L^n.
-        R (int, optional): Tensor rank. If not provided, it will be estimated.
-        kwargs: Various SPM options as key-value pairs.
-            maxiter (int): Maximum number of iterations of power method (default: 5000).
-            ntries (int): Maximum number of tries for initialization (default: 5).
-            gradtol (float): Gradient tolerance (default: 1e-15).
-            ranksel (float): Tolerance for selecting the rank of T (default: 1e-4).
-            ftol (float): Function value tolerance for restarting (default: 1e-2).
+        T (ndarray): m x m x n tensor, symmetric in the first two modes.
+        r (int, optional): Number of components. If None, r is the number
+            of singular values of the m x (m*n) unfolding above `eigtol`,
+            which needs a full SVD.
+        kwargs: Options as key-value pairs.
+            maxiter (int): Maximum power-method iterations per try
+                (default: 5000).
+            ntries (int): Random initializations per component (default: 3).
+                Stops early once a try reaches 1 - f < ftol; otherwise the
+                try with the largest f is kept.
+            gradtol (float): Power-method convergence tolerance on the
+                change in B[:, k] between iterations (default: 1e-14).
+            eigtol (float): Singular-value cutoff used to pick r when r is
+                None (default: 1e-8). Ignored when r is given.
+            ftol (float): A try is accepted without retrying once its
+                objective f satisfies 1 - f < ftol (default: 1e-2).
+            return_stats (bool): Also return per-component statistics
+                (default: False).
+            lsq_refine (str or None): None (default) returns B as the
+                unit-norm power-method vectors scaled by each component's
+                weight. 'B' instead solves for B by least squares given A.
+                Any other value behaves like None.
+            precomputed_svd (tuple or None): (U, D, Vt) holding at least the
+                top-r singular triplets of the m x (m*n) unfolding, in
+                descending order, e.g. from partial_svd. Reused instead of
+                recomputing when the same T is decomposed several times.
+                Ignored when r is None. Default: None (computed here with
+                partial_svd).
+            random_state (int, numpy Generator or None): Seed for the random
+                initial vectors, drawn from a generator of its own. None
+                (default) draws from numpy's global random state instead.
+            verbose (bool): Print a progress bar to stderr as components
+                are extracted (default: False).
 
     Returns:
-        A (ndarray): L x R matrix where the columns are the rank decomposition of T.
-        B (ndarray): Scaling factors.
-        stat (dict): Various statistics of SPM.
+        A (ndarray): m x r matrix; unit-norm columns.
+        B (ndarray): n x r matrix of per-context weights.
+        stats (list): Only if return_stats. One list per component, holding
+            a dict (niter, err, f) for each try, sorted by f descending.
     """
 
     opts = option_parser(kwargs,
@@ -115,21 +150,15 @@ def spm_21sym(T, r=None, **kwargs):
                          ('gradtol', 1e-14, pos),
                          ('eigtol', 1e-8, pos),
                          ('ftol', 1e-2, pos),
-                         ('w_out', True, isbool),
                          ('return_stats', False, isbool),
                          ('lsq_refine', None, None),
                          ('precomputed_svd', None, None),
+                         ('random_state', None, None),
                          # Prints a one-line progress indicator after each
                          # of the r components is deflated -- the natural
                          # unit of progress here, since each outer loop
                          # iteration extracts exactly one component.
-                         ('verbose', False, isbool),
-                         # Benchmarking/testing hook: forces the pre-optimization
-                         # full-SVD code path even when r is given, so the exact
-                         # same downstream (power method + deflation) code can be
-                         # timed against both SVD strategies for an apples-to-apples
-                         # comparison. Not meant for normal use.
-                         ('_force_full_svd', False, isbool))
+                         ('verbose', False, isbool))
 
     m_, m, n = T.shape
     assert m_ == m, "Tensor T must be symmetric."
@@ -146,14 +175,9 @@ def spm_21sym(T, r=None, **kwargs):
         D1 = np.diag(1.0 / D[:r])
         V = np.ascontiguousarray(Vt[:r, :]).T
         U = U[:, :r]
-    elif opts._force_full_svd:
-        U, D, Vt = svd(T, full_matrices=False)
-        D1 = np.diag(1.0 / D[:r])
-        V = np.ascontiguousarray(Vt[:r, :]).T
-        U = U[:, :r]
     elif opts.precomputed_svd is not None:
         # Caller already has the top-r_max singular triplets (e.g.
-        # choose_rank testing several ranks <= r_max against the same
+        # rank selection testing several ranks <= r_max against the same
         # tensor) — just slice down to r instead of recomputing.
         #
         # The deflation step below calls LAPACK routines with
@@ -179,9 +203,23 @@ def spm_21sym(T, r=None, **kwargs):
         D1 = np.diag(1.0 / D)
         V = np.ascontiguousarray(Vt).T
 
+    # Ak/Bk below are always float64 (np.random.randn's default dtype).
+    # V/U can come back float32 if T (or a cached precomputed_svd) is
+    # float32 -- scipy's svd/svds both preserve input dtype. power_method_
+    # iteration is numba-jitted with strict typing, so a float32/float64
+    # mix in np.dot raises a TypingError at call time instead of silently
+    # upcasting like plain numpy would. Force float64 here so this dtype
+    # never leaks into the jitted kernel regardless of T's own dtype.
+    V = V.astype(np.float64, copy=False)
+    U = U.astype(np.float64, copy=False)
+
     A = np.zeros((m, r))
     B = np.zeros((n, r))
     l = np.zeros((r,))
+
+    # None keeps the global-state draws, so np.random.seed(...) runs reproduce.
+    randn = np.random.randn if opts.random_state is None \
+        else np.random.default_rng(opts.random_state).standard_normal
 
     stats = []
     t_start = time() if opts.verbose else None
@@ -192,9 +230,9 @@ def spm_21sym(T, r=None, **kwargs):
         
         for tries in range(opts.ntries):
             # Initialize Ak and Bk
-            Ak = np.random.randn(m)
+            Ak = randn(m)
             Ak /= norm(Ak)
-            Bk = np.random.randn(n)
+            Bk = randn(n)
             Bk /= norm(Bk)
 
             Ak, Bk, iter, err, f = power_method_iteration(V.T.reshape(r-k, m, n), opts.maxiter, opts.gradtol, Ak, Bk)
@@ -258,11 +296,6 @@ def spm_21sym(T, r=None, **kwargs):
     if opts.lsq_refine == "B":
         G = np.square(np.dot(A.T, A))
         B = np.linalg.solve(G, np.dot(khatri_rao_power(A, 2).T, np.reshape(T, (-1, n)))).T
-    elif opts.lsq_refine == "lambda":
-        G = np.square(np.dot(A.T, A)) * np.dot(B.T, B)
-        Z = np.dot(np.reshape(T, (m, -1)), khatri_rao_product(A, B))
-        u = np.sum(A * Z, axis=0)
-        B *= np.expand_dims(np.linalg.solve(G, u), axis=0)
     else:
         B *= np.expand_dims(l, axis=0)
     
@@ -305,15 +338,6 @@ if __name__ == '__main__':
     start = time()
     A_, B_, stats = spm_21sym(T_noisy, r=r, maxiter=5000, ntries=3,
                        gradtol=1e-10, ftol=1e-1, return_stats=True)
-    print("Time taken:", time() - start)
-    T_ = np.dot(khatri_rao_power(A_, 2), B_.T).reshape(m, m, n)
-    print("Error:", np.linalg.norm(T.reshape(-1) -
-          T_.reshape(-1)) / np.linalg.norm(T.reshape(-1)))
-    
-    print(":: SPM (lambda lsq refine) ::")
-    start = time()
-    A_, B_, stats = spm_21sym(T_noisy, r=r, maxiter=5000, ntries=3,
-                       gradtol=1e-10, ftol=1e-1, return_stats=True, lsq_refine='lambda')
     print("Time taken:", time() - start)
     T_ = np.dot(khatri_rao_power(A_, 2), B_.T).reshape(m, m, n)
     print("Error:", np.linalg.norm(T.reshape(-1) -

@@ -1,11 +1,8 @@
 import time as _time
 import numpy as np
-from .SPM21 import spm_21sym, partial_svd
+from ._spm import spm_21sym
+from ._nnls import nnls_batch
 from .estimate_time import estimate_time
-from scipy.optimize import nnls
-import seaborn as sns
-import matplotlib.pyplot as plt
-from matplotlib.colors import TwoSlopeNorm
 
 
 
@@ -19,202 +16,157 @@ def cov_tensor(df_list):
     return T
 
 
-def similarity_measures(B,A):
-    J=A.shape[1]
-    columnlist=[]
-    for i in range(J):
-        v=A[:,i]
-        dislist=[]
-        signlist=[]
-        for j in range(B.shape[1]):
-            u=abs(v-B[:,j])
-            uprime=abs(v+B[:,j])
-            sign=1
-            if np.sum(u**2)<np.sum(uprime**2):
-                dislist.append(np.sum(u))
-                signlist.append(sign)
-            else:
-                sign=-1
-                dislist.append(np.sum(uprime**2))
-                signlist.append(sign)
-        a=min(dislist)
-        index=dislist.index(a)
-        sign=signlist[index]
-        columnlist.append(sign*B[:,index])
-        B=np.delete(B,index,1)
-    permutedB=np.transpose(np.vstack(tuple(columnlist)))
-    cosine_similarity=np.mean(np.sum(permutedB*A,axis=0))
-    # for now the bound is 0.95
-    return cosine_similarity,np.sort(np.sum(permutedB*A,axis=0))[::-1]
+def similarity_measures(A_ref, A_hat, matching="greedy"):
+    """Match the columns of A_ref to columns of A_hat by |cosine similarity|.
 
+    Columns are normalized first, so scale and sign do not matter.
 
-# input a tensor, return the choice of rank from a range of given ranks 
-def choose_rank(T_tensor, rank_range, n_seed_pairs=5, cos_sim_threshold = 0.9,stats=False, scree_plot = False):
-    if scree_plot:
-        M = T_tensor.reshape(T_tensor.shape[0], -1)
-        U, S, Vt = np.linalg.svd(M, full_matrices=False)
-        plt.figure()
-        plt.plot(range(1, len(S) + 1), S, marker='o')
-        plt.title('Scree Plot of Singular Values')
-        plt.xlabel('Component')
-        plt.ylabel('Singular Value')
-        plt.grid()
-        plt.show()
-    rank_similarities = {}
-    avg_similarities = []
+    Parameters:
+        A_ref (ndarray): p x r reference components (e.g. the true A).
+        A_hat (ndarray): p x s estimated components.
+        matching (str):
+            "greedy" (default): the Ascore. Reference columns are taken in
+                order; each is matched to its most similar A_hat column not
+                yet used. Needs s >= r.
+            "global": repeatedly matches the most similar remaining
+                (reference, A_hat) pair, whichever reference column it is.
+                Needs s >= r.
+            "nonexclusive": each reference column is matched to its most
+                similar A_hat column, and A_hat columns may be reused. Works
+                for any s, including s < r.
 
-    # choose_rank calls spm_21sym once per (rank, seed pair) against the
-    # *same* tensor T_tensor, and spm_21sym only ever needs the top-r
-    # singular triplets of T_tensor. Rather than recomputing a partial SVD
-    # inside every one of those calls, compute a single partial SVD once
-    # for the largest rank being tested and reuse (slice) it everywhere,
-    # cutting len(rank_range) * n_seed_pairs * 2 SVDs down to 1.
-    r_max = max(rank_range)
-    T_mat = T_tensor.reshape(T_tensor.shape[0], -1)
-    precomputed_svd = partial_svd(T_mat, r_max)
+    Returns:
+        ascore (float): mean of `sims`.
+        sims (ndarray): length-r |cosine similarity| of each reference column
+            to its match, in A_ref's column order.
+        matched (ndarray): length-r index of the A_hat column matched to each
+            reference column.
+    """
+    A_ref = A_ref / np.linalg.norm(A_ref, axis=0, keepdims=True)
+    A_hat = A_hat / np.linalg.norm(A_hat, axis=0, keepdims=True)
+    C = np.abs(A_ref.T @ A_hat)
+    r, s = C.shape
 
-    for r in rank_range:
-
-        similarities_for_rank = []
-
-        # Test multiple random seed pairs
-        for pair_idx in range(n_seed_pairs):
-            # Generate different random seed pairs for each test
-            seed1 = pair_idx * 2
-            seed2 = pair_idx * 2 + 1
-
-            # First decomposition
-            np.random.seed(seed1)
-            A_1, B_1 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
-
-            # Second decomposition
-            np.random.seed(seed2)
-            A_2, B_2 = spm_21sym(T_tensor, r, precomputed_svd=precomputed_svd)
-            
-            # Compute cosine similarity between A matrices
-            cosine_simA, sim_list = similarity_measures(A_1, A_2)
-            similarities_for_rank.append(cosine_simA)
-            
-        
-        # Calculate statistics for this rank
-        avg_sim = np.mean(similarities_for_rank)
-        std_sim = np.std(similarities_for_rank)
-        min_sim = np.min(similarities_for_rank)
-        max_sim = np.max(similarities_for_rank)
-        
-        rank_similarities[r] = {
-            'similarities': similarities_for_rank,
-            'mean': avg_sim,
-            'std': std_sim,
-            'min': min_sim,
-            'max': max_sim
-        }
-        avg_similarities.append(avg_sim)
-    avg_similarities = np.array(avg_similarities)
-    if stats:
-        return rank_range[np.where(avg_similarities>cos_sim_threshold)[0].max()],rank_similarities
-    else:
-        return rank_range[np.where(avg_similarities>cos_sim_threshold)[0].max()]
-
-
-# Solves nnls(A_kr, T[:,:,i].flatten()) for every context i by reusing
-# one Cholesky factorization of A_kr's (r x r) Gram matrix across all n
-# right-hand sides, instead of re-digesting the full (m^2, r) matrix n
-# separate times. Exact: minimizing ||Ax-b||^2 over x>=0 is the same
-# problem as minimizing ||L^T x - y||^2 for L = chol(A^T A), y = L^-1
-# A^T b. Cuts the NNLS step from O(m^2 n r^2) to O(m^2 r^2 + m^2 n r).
-# Falls back to the direct per-context call if the (ridge-stabilized)
-# Gram matrix isn't safely positive-definite.
-def _nnls_batch(A_kr, T, r, n):
-    AtA = A_kr.T @ A_kr
-    eps = 1e-10 * np.trace(AtA) / r
-    try:
-        L = np.linalg.cholesky(AtA + eps * np.eye(r))
-    except np.linalg.LinAlgError:
-        L = None
-
-    B_nnls = np.zeros((n, r))
-    for i in range(n):
-        T_slice = T[:, :, i].flatten()
-        if L is not None:
-            y = np.linalg.solve(L, A_kr.T @ T_slice)
-            b_i, _ = nnls(L.T, y)
+    if matching == "nonexclusive":
+        matched = C.argmax(axis=1)
+    elif matching in ("greedy", "global"):
+        if s < r:
+            raise ValueError(f"matching={matching!r} needs at least as many A_hat columns ({s}) "
+                             f"as A_ref columns ({r}); use matching='nonexclusive'.")
+        matched = np.zeros(r, dtype=int)
+        remaining = list(range(s))
+        if matching == "greedy":
+            for i in range(r):
+                j = int(np.argmax(C[i, remaining]))
+                matched[i] = remaining.pop(j)
         else:
-            b_i, _ = nnls(A_kr, T_slice)
-        B_nnls[i, :] = b_i
-    return B_nnls
+            pending = list(range(r))
+            while pending:
+                sub = C[np.ix_(pending, remaining)]
+                i_rel, j_rel = np.unravel_index(np.argmax(sub), sub.shape)
+                matched[pending.pop(i_rel)] = remaining.pop(j_rel)
+    else:
+        raise ValueError(f"unknown matching {matching!r}; use 'greedy', 'global' or 'nonexclusive'.")
+
+    sims = C[np.arange(r), matched]
+    return float(sims.mean()), sims, matched
 
 
-# input stack of covariance matrices T and rank r
-# output MCPCs (matrix A) and loadings (matrix B)
+def fit_tensor(T, r, verbose=True, nonneg="nnls", random_state=None):
+    """
+    Decompose a p x p x k covariance stack T into r shared components A
+    (p x r) and nonnegative context loadings B (k x r), so that
+    T[:, :, i] ~= A diag(B[i]) A^T.
 
-def MCPCA_decompose(T, r, plot_A=False, plot_B=False, verbose=True):
+    verbose (bool, default True): print time estimates, a progress bar and
+      the actual times.
+    nonneg (str): how B is made nonnegative once A is found.
+      - "nnls" (default): for each context i, B[i] is the exact solution of
+        min ||T[:, :, i] - A diag(b) A^T|| over b >= 0. Solved with one
+        shared r x r Cholesky factorization plus one small NNLS problem per
+        context (see _nnls.nnls_batch).
+      - "clip": solve the same least-squares problem for all contexts at
+        once without the b >= 0 constraint, then set negative entries to 0.
+        Much cheaper, and equal to "nnls" when the unconstrained solution is
+        already nonnegative. Otherwise the remaining entries of that row are
+        not re-fit after clipping, so the fit is worse than "nnls".
+    random_state (int, numpy Generator or None): seed for spm_21sym's random
+      initializations, drawn from its own generator. None (default) draws
+      from numpy's global random state, so np.random.seed(...) beforehand
+      reproduces a run.
+
+    Returns A, B.
+    """
+    if nonneg not in ("nnls", "clip"):
+        raise ValueError(f"nonneg must be 'nnls' or 'clip', got {nonneg!r}")
     m, _, n = T.shape
 
     if verbose:
         est = estimate_time(m, n, r)
-        print(f"MCPCA_decompose: p={m}, k={n}, r={r}")
+        print(f"fit_tensor: p={m}, k={n}, r={r}")
         print(f"  estimated t_decompose: {est['t_decompose']:.2f}s "
               f"(typically {est['t_decompose_low']:.2f}-{est['t_decompose_high']:.2f}s)")
-        print(f"  estimated t_nnls:      {est['t_nnls']:.2f}s "
-              f"(typically {est['t_nnls_low']:.2f}-{est['t_nnls_high']:.2f}s)")
-        print(f"  estimated t_total:     {est['t_total']:.2f}s "
-              f"(typically {est['t_total_low']:.2f}-{est['t_total_high']:.2f}s)")
+        if nonneg == "nnls":
+            print(f"  estimated t_nnls:      {est['t_nnls']:.2f}s "
+                  f"(typically {est['t_nnls_low']:.2f}-{est['t_nnls_high']:.2f}s)")
+            print(f"  estimated t_total:     {est['t_total']:.2f}s "
+                  f"(typically {est['t_total_low']:.2f}-{est['t_total_high']:.2f}s)")
         print("  (real/noisy data can run well beyond this range -- size-only estimate)")
 
     t0 = _time.perf_counter()
-    A, _ = spm_21sym(T, r, verbose=verbose)
+    if nonneg == "nnls":
+        A, _ = spm_21sym(T, r, verbose=verbose, random_state=random_state)
+    else:
+        A, B_lsq = spm_21sym(T, r, verbose=verbose, lsq_refine='B', random_state=random_state)
     t_decompose_actual = _time.perf_counter() - t0
     if verbose:
         print(f"  actual t_decompose:    {t_decompose_actual:.2f}s")
 
-    # Reshape tensor for matrix operations
-    T_mat = T.reshape(m, -1)  # m × (m*n)
+    if nonneg == "clip":
+        B = np.maximum(B_lsq, 0)
+        if verbose:
+            print(f"  actual t_total:        {t_decompose_actual:.2f}s "
+                  f"(nonneg='clip': least-squares B clipped at 0, no NNLS solve)")
+    else:
+        # Khatri-Rao product A ⊙ A: column j is vec(a_j a_j^T)
+        A_kr = (A.reshape((-1, 1, r)) * A.reshape((1, -1, r))).reshape(m**2, r)
+        t0 = _time.perf_counter()
+        B = nnls_batch(A_kr, T, r, n)
+        t_nnls_actual = _time.perf_counter() - t0
+        if verbose:
+            print(f"  actual t_nnls:         {t_nnls_actual:.2f}s")
+            print(f"  actual t_total:        {t_decompose_actual + t_nnls_actual:.2f}s")
 
-    # Compute Khatri-Rao product A ⊙ A
-    A_kr = (A.reshape((-1,1,r)) * A.reshape((1,-1,r))).reshape(m**2,r)
-
-    # Solve for each context (row of B) separately -- see _nnls_batch
-    # for why this reuses one shared factorization instead of calling
-    # nnls(A_kr, ...) fresh for every context.
-    t0 = _time.perf_counter()
-    B_nnls = _nnls_batch(A_kr, T, r, n)
-    t_nnls_actual = _time.perf_counter() - t0
-    if verbose:
-        print(f"  actual t_nnls:         {t_nnls_actual:.2f}s")
-        print(f"  actual t_total:        {t_decompose_actual + t_nnls_actual:.2f}s")
-
-    if plot_A:
-        norm = TwoSlopeNorm(vcenter=0)
-        plt.figure()
-        plt.imshow(A, cmap='seismic', norm=norm)
-        xlabels = [rf'$a_{{{i+1}}}$' for i in range(A.shape[1])]
-        plt.xticks(ticks=np.arange(A.shape[1]), labels=xlabels, fontsize=8)
-        plt.title("Heatmap of MCPC matrix A")
-        plt.show()
-        
-
-    if plot_B:
-        norm = TwoSlopeNorm(vcenter=0)
-        plt.figure()
-        plt.title("Heatmap of context loading matrix B")
-        plt.imshow(B_nnls, cmap='seismic', norm=norm)
-        xlabels = [rf'$b_{{{i+1}}}$' for i in range(B_nnls.shape[1])]
-        ylabels = [rf'$X_{{{i+1}}}$' for i in range(B_nnls.shape[0])]
-        plt.xticks(ticks=np.arange(B_nnls.shape[1]), labels=xlabels, fontsize=8)
-        plt.yticks(ticks=np.arange(B_nnls.shape[0]), labels=ylabels, fontsize=12)
-        plt.show()
+    return A, B
 
 
-    return A, B_nnls
+def fit_covariance(cov_list, r, verbose=True, nonneg="nnls", random_state=None):
+    """
+    Fit MCPCA from covariance matrices alone, one p x p matrix per context.
+
+    Stacks them into a p x p x k tensor and calls fit_tensor; the other
+    arguments are as there. Use this when only second-order statistics are
+    available, e.g. when raw data cannot be shared.
+
+    Returns A (p x r), B (k x r).
+    """
+    mats = [np.asarray(C, dtype=float) for C in cov_list]
+    if len(mats) == 0:
+        raise ValueError("cov_list is empty.")
+    p = mats[0].shape[0]
+    for i, C in enumerate(mats):
+        if C.shape != (p, p):
+            raise ValueError(f"cov_list[{i}] has shape {C.shape}; expected ({p}, {p}).")
+        if not np.allclose(C, C.T):
+            raise ValueError(f"cov_list[{i}] is not symmetric.")
+    return fit_tensor(np.stack(mats, axis=2), r, verbose=verbose, nonneg=nonneg,
+                      random_state=random_state)
 
 
 if __name__ == '__main__':
     ## TEST 
     M1 = np.diag([1,2])
     M2 = np.diag([2,1])
-    T = np.stack( [M1,M2],axis = 2)
-    r = choose_rank(T,[1,2])
-    A,B = MCPCA_decompose(T,r)
+    A,B = fit_covariance([M1, M2], 2)
     print(A)
     print(B)

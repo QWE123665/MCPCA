@@ -1,21 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Optional, Sequence, Union, List
+from typing import Optional, Sequence, List
 
 import numpy as np
 
-from .MCPCA_core import cov_tensor, choose_rank, MCPCA_decompose
-
-
-ArrayLike = Union[np.ndarray]
-
-
-@dataclass
-class MCPCAResult:
-    components: np.ndarray  # A: (p_features, r)
-    loadings: np.ndarray    # B: (k_contexts, r)
-    rank: int
+from .MCPCA_core import cov_tensor, fit_tensor
 
 
 class MCPCA:
@@ -24,31 +13,26 @@ class MCPCA:
 
     Parameters
     ----------
-    n_components : int or None
-        Rank r. If None, choose_rank is used.
-    rank_range : sequence of int or None
-        Candidate ranks for choose_rank when n_components is None.
-    n_seed_pairs : int
-        Number of random seed pairs used by choose_rank.
-    cos_sim_threshold : float
-        Threshold for choose_rank.
-    random_state : int or None
-        Seed for reproducible initialization in spm_21sym.
+    n_components : int
+        Rank r. To pick it, see mcpca.run_rank_selection and
+        mcpca.robustness_scores.
+    random_state : int, numpy Generator or None
+        Seed for the random initializations in spm_21sym. Uses its own
+        generator, so numpy's global random state is left untouched. None
+        draws from numpy's global random state.
+    verbose : bool
+        Print time estimates and a progress bar while fitting.
     """
 
     def __init__(
         self,
-        n_components: Optional[int] = None,
-        rank_range: Optional[Sequence[int]] = None,
-        n_seed_pairs: int = 5,
-        cos_sim_threshold: float = 0.9,
-        random_state: Optional[int] = None
+        n_components: int,
+        random_state=None,
+        verbose: bool = False,
     ) -> None:
         self.n_components = n_components
-        self.rank_range = rank_range
-        self.n_seed_pairs = n_seed_pairs
-        self.cos_sim_threshold = cos_sim_threshold
         self.random_state = random_state
+        self.verbose = verbose
 
         # learned attributes (sklearn-style)
         self.components_: Optional[np.ndarray] = None
@@ -97,14 +81,10 @@ class MCPCA:
 
         return out
 
-    def _set_random_state(self) -> None:
-        if self.random_state is not None:
-            np.random.seed(self.random_state)
-
     # ----------------------------
     # Public API
     # ----------------------------
-    def fit(self, X_list: Sequence[np.ndarray], plot_A = False, plot_B = False, store_tensor = False, scree_plot = False) -> "MCPCA":
+    def fit(self, X_list: Sequence[np.ndarray], store_tensor: bool = False) -> "MCPCA":
         """
         Fit MCPCA on a list of contexts (datasets), each of shape (n_i, p).
 
@@ -113,7 +93,6 @@ class MCPCA:
         - loadings_   : B (k, r)
         """
         X_list = self._validate_df_list(X_list)
-        self._set_random_state()
         self.means_ = [X.mean(axis=0, keepdims=True) for X in X_list]
 
         T = cov_tensor(X_list)  # (p, p, k)
@@ -121,24 +100,9 @@ class MCPCA:
             self.T = T
         p, _, k = T.shape
 
-        # choose rank if needed
-        if self.n_components is None:
-            if self.rank_range is None:
-                raise ValueError("rank_range must be provided when n_components is None.")
-            r = choose_rank(
-                T,
-                rank_range=list(self.rank_range),
-                n_seed_pairs=self.n_seed_pairs,
-                cos_sim_threshold=self.cos_sim_threshold,
-                stats=False,
-                scree_plot = scree_plot
-            )
-        else:
-            r = int(self.n_components)
-        
+        r = int(self.n_components)
         self.r_ = r
-        # run MCPCA (your function already does NNLS for B)
-        A, B = MCPCA_decompose(T, r, plot_A=plot_A, plot_B=plot_B)
+        A, B = fit_tensor(T, r, verbose=self.verbose, random_state=self.random_state)
         
         self.components_ = A
         self.loadings_ = B
@@ -223,11 +187,8 @@ class MCPCA:
         # sklearn compatibility (optional)
         return {
             "n_components": self.n_components,
-            "rank_range": self.rank_range,
-            "n_seed_pairs": self.n_seed_pairs,
-            "cos_sim_threshold": self.cos_sim_threshold,
             "random_state": self.random_state,
-            "nonnegative_loadings": self.nonnegative_loadings,
+            "verbose": self.verbose,
         }
 
     def set_params(self, **params):

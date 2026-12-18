@@ -1,14 +1,14 @@
 # Benchmarks
 
 Two scripts, both timing `spm_21sym` (`t_svd`) and the batched-NNLS step
-(`t_nnls`, see `MCPCA_core._nnls_batch`) separately on synthetic tensors with
+(`t_nnls`, see `mcpca._nnls.nnls_batch`) separately on synthetic tensors with
 an exact rank-`r` structure. Every `(p, r, k)` triple used is an **exact**
 integer factorization of its target `p*k*r` product — no rounding drift.
 Results write incrementally (safe to interrupt/resume).
 
 Both scripts call `spm_21sym(T, r)` with **no overridden kwargs** — true
 production defaults (`maxiter=5000, ntries=3, gradtol=1e-14`), exactly what
-`MCPCA_decompose(T, r)` and the paper notebooks themselves use. An earlier
+`fit_tensor(T, r)` and the paper notebooks themselves use. An earlier
 version of the grid script used a reduced `maxiter=300, ntries=1` budget to
 keep the full run affordable; that result is preserved as
 `pkr_grid_results_maxiter300.csv` (not regenerated, kept for comparison —

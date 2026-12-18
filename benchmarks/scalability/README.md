@@ -2,7 +2,7 @@
 
 How does the decomposition's runtime grow with the number of features p, the
 number of contexts k and the rank r? Each run times the two steps of
-`mcpca.MCPCA_decompose(T, r)` with its defaults (`timing.decompose_timed`):
+`mcpca.fit_tensor(T, r)` with its defaults (`timing.decompose_timed`):
 `spm_21sym` (`t_svd`) and the batched NNLS fit of B (`t_nnls`). The figure plots
 their sum against p · k · r², for synthetic tensors and for the six real
 datasets of `applications/`, with a least-squares line on the log-log scale

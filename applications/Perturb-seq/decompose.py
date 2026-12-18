@@ -36,7 +36,7 @@ def main():
         context_labels = json.load(f)
 
     np.random.seed(0)
-    A, B = mcpca.MCPCA_decompose(T_base, args.rank)
+    A, B = mcpca.fit_tensor(T_base, args.rank)
 
     np.save(RESULTS / f"A_r{args.rank}.npy", A)
     pd.DataFrame(B, index=context_labels).to_pickle(RESULTS / f"B_r{args.rank}.pkl")

@@ -1,26 +1,20 @@
 """
-Estimate spm_21sym / MCPCA_decompose's runtime for a given (p, k, r),
+Estimate spm_21sym / fit_tensor's runtime for a given (p, k, r),
 before running it.
 
-Fit on 344 real timing observations spanning p=60..1960, k=3..55548,
-r=2..100: the main synthetic grid (216 pts, near-exact-rank, low noise),
-the reallike trajectories (75 pts), the noise-matched synthetic sweep
-(36 pts, calibrated to real datasets' own reconstruction error), and the
-6 real datasets themselves (17 per-trial observations) -- see the "Exact
-SVD vs NNLS Scaling" artifact for how each of these was built.
+A log-log power law, log(t) = a*log(p) + b*log(k) + c*log(r) + d, fit
+separately for the decomposition and the NNLS step on 344 timing
+observations spanning p=60..1960, k=3..55548, r=2..100: synthetic
+tensors over a (p, k, r) grid, synthetic tensors with noise matched to
+the real datasets' reconstruction error, and the paper's real datasets.
 
-This is a log-log power-law fit (log(t) = a*log(p) + b*log(k) +
-c*log(r) + d), not the O(p*k*r^2) + O(p^2*k) additive form derived from
-the code -- that physically-motivated form was tried first and fit
-*worse* (median relative error ~70% vs ~40% here). The reason isn't a
-fitting problem: actual runtime depends on how many power-method
-iterations a given tensor needs to converge, which depends on how
-cleanly separated its components are (noise level, real vs synthetic
-structure) -- not on (p, k, r) alone. We showed directly elsewhere that
-real datasets run 2-12x slower than synthetic data at the identical
-(p, k, r) and matched reconstruction error, so no function of (p, k, r)
-alone can be a precise predictor. This gives the best available point
-estimate plus an honest empirical range, not a guarantee.
+Runtime also depends on how many power-method iterations a tensor needs,
+which depends on how well separated its components are, not on (p, k, r)
+alone: real datasets ran 2-12x slower than synthetic ones at the same
+(p, k, r) and reconstruction error. The result is a point estimate with
+an empirical range, not a guarantee.
+
+Command line: python -m mcpca.estimate_time <p> <k> <r>
 """
 import numpy as np
 
