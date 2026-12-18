@@ -3,8 +3,8 @@
 Inputs (in --raw-dir)
   {species}_data.csv    normalized expression, genes x cells, one file per species
                         (human, chimp, gorilla, marmoset, rhesus), written by make_species_csv.R
-                        from the Gillis lab Primate MTG data
-                        (https://labshare.cshl.edu/shares/gillislab/resource/Primate_MTG_coexp/)
+                        from the Primate MTG data (Jorstad et al. 2023) on the Toronto mirror
+                        (https://cocoblast.ccbr.utoronto.ca/files/Primate_MTG_data/)
   useful_genes(S6).csv  gene table (first column: gene symbol). Also in human_monkey.zip in the
                         MCPCA_data Google Drive folder,
                         https://drive.google.com/drive/folders/1aDvzXkTN8XeibHVKSMj-bgmHThXzBGho

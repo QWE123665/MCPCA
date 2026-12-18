@@ -2,10 +2,10 @@
 #
 # Input, one file per species (human, chimp, gorilla, marmoset, rhesus): SCTransform-normalized
 # snRNA-seq of the primate middle temporal gyrus (Jorstad et al. 2023, PMID 37824638), either
-#   {species}_SCT_UMI_expression_matrix.RDS  from the Gillis lab share
-#     https://labshare.cshl.edu/shares/gillislab/resource/Primate_MTG_coexp/Great_Ape_Data/
 #   {species}_MTG_data.rds  from the Toronto mirror
 #     https://cocoblast.ccbr.utoronto.ca/files/Primate_MTG_data/
+#   {species}_SCT_UMI_expression_matrix.RDS  from the Gillis lab share (currently offline)
+#     https://labshare.cshl.edu/shares/gillislab/resource/Primate_MTG_coexp/Great_Ape_Data/
 # Marmoset uses all 11,034 nuclei of the 10x library bi005.temp.rxn1 (cell names start with it);
 # the other species are downsampled with Seurat's subset(downsample = 10000). The counts are then
 # log-normalized with NormalizeData.

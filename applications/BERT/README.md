@@ -9,15 +9,15 @@ Factors studied: **MCPC4** and **MCPC8** (sorted indices).
 
 | Path | What it is |
 |---|---|
-| `bert.ipynb` | The analysis: covariance tensor → MCPCA fit → Figure 4 panels C–I → Tables S6–S7. Run top to bottom from this folder. |
+| `bert.ipynb` | The analysis: covariance tensor → MCPCA fit → Figure 5 panels C–I → Tables S6–S7. Run top to bottom from this folder. |
 | `data_generation/` | Scripts and data that build the sentence/embedding files the notebook reads. |
-| `outputs/` | Figure 4 panels (`fig4C`–`fig4I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S6–S7 and their details). |
+| `outputs/` | Figure 5 panels (`fig5C`–`fig5I`, PNG and PDF) and `BERT_supplement_tables.xlsx` (Tables S6–S7 and their details). |
 | `results/` | The fitted `A`/`B`, the factor mapping and CSV tables. |
 | `rank_selection/` | Robustness-based choice of rank 10 (SI rank-selection figure, panel c); see its README. |
 
 ## Data
 
-The processed data used in the paper is in [`BERT.zip`](https://drive.google.com/file/d/1-xYNFDznEHscid6_L9QQxcUsAna_-QCN/view?usp=drive_link) (in the [MCPCA_data Google Drive folder](https://drive.google.com/drive/folders/1aDvzXkTN8XeibHVKSMj-bgmHThXzBGho)):
+The processed data used in the paper is in [`BERT.zip`](https://drive.google.com/file/d/15fCiRE7pdbsnjOrKRIw5HZrQHqje4nUF/view?usp=drive_link) (in the [MCPCA_data Google Drive folder](https://drive.google.com/drive/folders/1aDvzXkTN8XeibHVKSMj-bgmHThXzBGho)):
 
 | File | Content |
 |---|---|

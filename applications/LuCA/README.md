@@ -9,7 +9,11 @@ of the rank-12 decomposition.
 
 Download the LuCA **extended** atlas as an `.h5ad` from CELLxGENE (dataset version
 `5b319723-5f04-40b9-b044-1683e8a913e5`, 1,283,972 cells, about 18 GB) and save it as
-`data/luca.h5ad`.
+`data/luca.h5ad`:
+
+```bash
+curl -L -o data/luca.h5ad https://datasets.cellxgene.cziscience.com/5b319723-5f04-40b9-b044-1683e8a913e5.h5ad
+```
 
 ## Steps
 

@@ -3,7 +3,8 @@
 Input
 -----
 data/luca.h5ad: the LuCA extended atlas from CELLxGENE (dataset version
-5b319723-5f04-40b9-b044-1683e8a913e5, 1,283,972 cells). The core atlas gives
+5b319723-5f04-40b9-b044-1683e8a913e5, 1,283,972 cells),
+https://datasets.cellxgene.cziscience.com/5b319723-5f04-40b9-b044-1683e8a913e5.h5ad. The core atlas gives
 fewer donors and is not the dataset used in the paper.
 
 Steps
