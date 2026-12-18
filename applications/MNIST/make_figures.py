@@ -15,7 +15,7 @@ A method's component for digit d is its column with the largest |cosine| to the 
 digit d, with sign flipped to correlate positively with it.
 
 Inputs: data/*.npy, results/mnist_rank18.npz and comparison_methods/result_*.mat, written by
-mnist_mcpca_rank18.ipynb and comparison_methods/run_comparison_methods.m.
+mnist.ipynb and comparison_methods/run_comparison_methods.m.
 usage: python make_figures.py   -> outputs/*.png and *.pdf
 """
 from pathlib import Path

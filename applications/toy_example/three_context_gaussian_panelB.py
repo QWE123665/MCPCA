@@ -6,9 +6,9 @@ MCPCA generative model. Colors are taken from the tensor schematic (purple / ora
 Run from anywhere:  python applications/toy_example/three_context_gaussian_panelB.py
 """
 from pathlib import Path
-import os, sys
-os.environ.setdefault('MPLCONFIGDIR', '/private/tmp/mcpca_toy_matplotlib')
-os.environ.setdefault('NUMBA_CACHE_DIR', '/private/tmp/mcpca_toy_numba')
+import os, sys, tempfile
+os.environ.setdefault('MPLCONFIGDIR', os.path.join(tempfile.gettempdir(), 'mcpca_toy_matplotlib'))
+os.environ.setdefault('NUMBA_CACHE_DIR', os.path.join(tempfile.gettempdir(), 'mcpca_toy_numba'))
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch

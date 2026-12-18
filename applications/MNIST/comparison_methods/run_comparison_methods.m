@@ -4,7 +4,7 @@
 % to result_<method>.mat for make_figures.py.
 %
 % Before running:
-%   1. Run ../mnist_mcpca_rank18.ipynb; it writes MNIST_cov_tensor.mat here.
+%   1. Run ../mnist.ipynb; it writes MNIST_cov_tensor.mat here.
 %   2. For ALS/NLS/MINF, download Tensorlab (https://www.tensorlab.net/) and
 %      set the environment variable TENSORLAB_PATH to its folder. Without it
 %      those three methods are skipped with a warning.

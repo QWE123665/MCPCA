@@ -19,7 +19,7 @@ A is the decomposition used by each experiment (same tensor, rank and seed):
 | LuCA | `../LuCA/data/T_luca.npy` | 12 | 0 |
 | Human–monkey | `../Human_monkey/data/stacked_cov_1000_pc.npy` | 24 | 0 |
 | BERT | built from `../BERT/data_generation/` as in `bert.ipynb` | 10 | 18 |
-| MNIST | built from `../MNIST/data/` as in `mnist_mcpca_rank18.ipynb` | 18 | 0 |
+| MNIST | built from `../MNIST/data/` as in `mnist.ipynb` | 18 | 0 |
 | Perturb-seq | `../Perturb-seq/data/T_base.npy`, with A from `../Perturb-seq/results/A_r15.npy` | 15 | 0 |
 
 Each experiment's `make_data.py` (or its README) describes how to obtain these inputs.

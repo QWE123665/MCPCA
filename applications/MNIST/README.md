@@ -5,7 +5,7 @@ Semi-synthetic contexts: grass/cloud texture patches, with blended MNIST digits 
 | File | Role |
 |---|---|
 | `make_data.py` | Builds `data/background.npy`, `data/foreground_0_2.npy`, `data/foreground_1_2.npy` |
-| `mnist_mcpca_rank18.ipynb` | Covariance tensor, MCPCA decomposition, PCA-SVD and PCA-C baselines |
+| `mnist.ipynb` | Covariance tensor, MCPCA decomposition, PCA-SVD and PCA-C baselines |
 | `comparison_methods/run_comparison_methods.m` | MATLAB comparison methods (HOGSVD, Jennrich, SVD, PCA-STACK, FFDIAG, QRJ1D, Tensorlab ALS/NLS/MINF) |
 | `make_figures.py` | Main-figure panels E, F, G and supplementary figure S2 panels D, E |
 | `rank_selection/` | Robustness-based choice of rank 18 (SI rank-selection figure, panel a); see its README |
@@ -17,7 +17,7 @@ The exact data used in the paper is in `MNIST.zip` (`data/*.npy`) in the [MCPCA_
 ## Run
 
 ```bash
-jupyter nbconvert --to notebook --execute --inplace mnist_mcpca_rank18.ipynb
+jupyter nbconvert --to notebook --execute --inplace mnist.ipynb
 cd comparison_methods && matlab -batch run_comparison_methods && cd ..
 python make_figures.py
 ```
