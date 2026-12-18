@@ -45,8 +45,19 @@ scatter in `../nonorthogonal/ascore_runtime/`.
 | `merge_results.py` | Merges the per-point CSVs -> `results/pkr_sweep_runs.csv`, median and IQR -> `results/pkr_sweep_summary.csv`. |
 | `make_figures.py` | `figures/pkr_sweep.{png,pdf}`. |
 
+The sbatch files are set up for Harvard's FASRC cluster:
+
+- `OUT_DIR` defaults to `/n/netscratch/aseigal_lab/Everyone/$USER/pkr_sweep`, our lab's
+  scratch space. Elsewhere, point it at your own scratch space when submitting
+  (`OUT_DIR=/path/to/scratch sbatch submit_python.sbatch`, and the same for
+  `submit_matlab.sbatch`), since the tensors take tens of GB.
+- The conda setup (`/n/sw/Miniforge3-...`, environment `perturbseq`) is FASRC's; replace
+  it with your own environment providing numpy, scipy, scikit-learn, tensorly and numba.
+- `submit_matlab.sbatch` loads FASRC's MATLAB module (`matlab/R2024b-fasrc01`) and sets
+  `TENSORLAB_PATH` to `$HOME/MATLAB/tensorlab_2016-03-28`; change both to match your system.
+
 ```
-# on the cluster, from this folder (edit OUT_DIR, the conda env and TENSORLAB_PATH in the sbatch files)
+# on the cluster, from this folder
 mkdir -p logs
 sbatch submit_python.sbatch
 sbatch --dependency=afterok:<python_jobid> submit_matlab.sbatch

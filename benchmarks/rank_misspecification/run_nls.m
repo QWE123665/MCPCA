@@ -9,9 +9,14 @@ function run_nls()
 %
 %   matlab -batch "run_nls"
 %
-% Set TENSORLAB_PATH to your Tensorlab 2016-03-28 install.
+% Needs Tensorlab 2016-03-28: set the TENSORLAB_PATH environment variable to its
+% folder, or install it at ~/MATLAB/tensorlab_2016-03-28.
 
-TENSORLAB_PATH = '/Users/kexinwang/Documents/MATLAB/tensorlab_2016-03-28';
+TENSORLAB_PATH = getenv('TENSORLAB_PATH');
+if isempty(TENSORLAB_PATH), TENSORLAB_PATH = fullfile(getenv('HOME'), 'MATLAB', 'tensorlab_2016-03-28'); end
+if ~isfolder(TENSORLAB_PATH)
+    error('Tensorlab not found at %s; set TENSORLAB_PATH to your Tensorlab 2016-03-28 folder.', TENSORLAB_PATH);
+end
 HERE = fileparts(mfilename('fullpath'));
 addpath(TENSORLAB_PATH);
 addpath(fullfile(HERE, '..', '..', 'applications', 'MNIST', 'comparison_methods'));

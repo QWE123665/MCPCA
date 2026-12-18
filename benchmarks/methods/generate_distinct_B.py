@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
 Draws a sparse non-negative k x r loading matrix B (mask ~ Bernoulli(density)
-times |N(0,1)| magnitudes, matching generate_ground_truth_fig2b's own B
-construction) subject to two hard constraints, via rejection sampling:
+times |N(0,1)| magnitudes) subject to two hard constraints, via rejection sampling:
   - no column is all-zero (every component active somewhere)
   - no two columns are collinear (pairwise, not full rank -- when r>k,
     full column rank r is structurally impossible, so pairwise is the
@@ -10,9 +9,9 @@ construction) subject to two hard constraints, via rejection sampling:
 
 Also provides required_density(k, r, eps), a cheap closed-form starting
 point (max(0.2, 1-(eps/r)**(1/k))) that keeps the expected number of
-all-zero columns below eps -- NOT a guarantee by itself (see the
-conversation: collinearity specifically needs the explicit check below),
-just a way to keep the rejection sampler's redraw rate low.
+all-zero columns below eps. It is not a guarantee by itself (in
+particular it does not rule out collinear columns, which need the explicit
+check below); it keeps the rejection sampler's redraw rate low.
 """
 import numpy as np
 

@@ -33,7 +33,7 @@ initialization) with `100 * trial + r_fit`, so reruns give identical scores.
 |---|---|
 | `generate_trials.py` | Ground-truth trials -> `data/trials/trial_<i>.mat` (T, A_true, B_true). Seeded, resumable. |
 | `run_python_methods.py` | MCPCA, ALS, Jennrich, PCA/SVD -> `results/python_methods_results.csv`. Resumable. |
-| `run_nls.m` | Tensorlab NLS -> `results/matlab_nls_raw/Ahat_r<r_fit>_t<trial>.mat`. Resumable. Set `TENSORLAB_PATH` at the top. |
+| `run_nls.m` | Tensorlab NLS -> `results/matlab_nls_raw/Ahat_r<r_fit>_t<trial>.mat`. Resumable. Finds Tensorlab through the `TENSORLAB_PATH` environment variable (default `~/MATLAB/tensorlab_2016-03-28`). |
 | `merge_and_score.py` | Scores NLS, merges, summary statistics -> `results/rank_misspecification_results.csv`. |
 | `make_figures.py` | Figure -> `figures/rank_misspecification.{png,pdf}`, legend -> `figures/rank_misspecification_legend.{png,pdf}`. |
 

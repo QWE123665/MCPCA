@@ -1,48 +1,39 @@
 """
-MSPM (spm_21sym) vs. Jennrich, PCA/SVD-init, ALS, and NLS on the same
-(2,1)-symmetric recovery problem the MSPM paper's own MATLAB test suite
-uses (github.com/joaompereira/SPM, MATLAB/tests_mspm_paper/test_21_
-orthogonal.m and test_21_nonorthogonal.m):
+Python implementations of the methods compared in the benchmarks, plus
+ground-truth and noise generation. The problem is the (2,1)-symmetric
+recovery problem of the MSPM paper's MATLAB test suite
+(github.com/joaompereira/SPM, MATLAB/tests_mspm_paper/):
 
-    T_i = A* diag(lambda * B*[i, :]) A*^T ,   i = 1, ..., k
+    T_i = A diag(B[i, :]) A^T ,   i = 1, ..., k
 
-recovering A* (n x r) from the stack T (n x n x k). "orthogonal" draws A*
-then QR-orthogonalizes its columns (an orthonormal r-frame in R^n, r<=n);
-"nonorthogonal" leaves A* as raw unit-norm Gaussian columns (no
-orthogonality). Both use n=100, k=50, r=n-20=80, noise=1/100, matching the
-MATLAB scripts' fixed-size, repeated-trial setup exactly.
+recover A (p x r) from the stack T (p x p x k).
 
-Methods (Python; MATLAB Tensorlab isn't available on this machine, so
-Jennrich and the SVD/PCA baseline are ported line-for-line from the
-MATLAB source since they need no external toolbox, but ALS and NLS are
-Python-native reimplementations of the same idea rather than literal
-Tensorlab calls -- see each function's docstring for exactly how each
-differs from its MATLAB counterpart):
+Methods (each returns A_hat and B_hat; the joint diagonalizers return all
+p columns, see run_ffdiag_ortho):
 
-  MSPM      spm_21sym (this repo).
-  Jennrich  ported from algorithms/jennrich_21.m: simultaneous
-            diagonalization of two random tensor contractions via eig.
-  PCA/SVD   ported from algorithms/svd_ortho.m: top-r left singular
-            vectors of T reshaped to n x (n*k) -- MSPM's own starting
-            point, before power-method refinement.
-  ALS       tensorly CP-ALS on the raw 3-way tensor (modes 1,2 not tied
-            together), factors 1 and 2 averaged into one A post hoc.
-            MATLAB's tensorlab_als.m instead runs Tensorlab's cpd_als
-            with modes 1 and 2 *constrained equal* throughout (true
-            INDSCAL-style ALS) -- ties are enforced only at the end
-            here, not at every iteration, so this is a weaker baseline
-            than the paper's, not an equivalent implementation.
-  NLS       scipy.optimize.least_squares minimizing the direct
-            reconstruction residual over (A, B) jointly, seeded from the
-            SVD baseline. MATLAB's tensorlab_nls.m uses Tensorlab's
-            constrained-CPD Gauss-Newton solver (ccpd_nls); this is a
-            from-scratch Levenberg-Marquardt substitute solving the same
-            objective, not a port of that solver.
+  run_mspm             MCPCA's spm_21sym (this repo).
+  run_jennrich         algorithms/jennrich_21.m: simultaneous
+                       diagonalization of two random tensor contractions.
+  run_pca_svd          algorithms/svd_ortho.m: top-r left singular vectors
+                       of T reshaped to p x (p*k).
+  run_pca_stack        algorithms/pca_u.m: top-r eigenvectors of the mean
+                       covariance across contexts.
+  run_pca_c            per-context PCA, eigenvectors pooled and k-means
+                       clustered into r shared axes.
+  run_svd_stacked      SVD of the per-context sample matrices side by side
+                       (needs the raw samples, see draw_finite_sample_data).
+  run_hogsvd           regularized HO-GSVD (algorithms/hogsvd.m).
+  run_jacobi           Cardoso-Souloumiac Jacobi joint diagonalization.
+  run_ffdiag_ortho, run_ffdiag_nonortho, run_qrj1d
+                       FFDIAG and QRJ1D joint diagonalizers.
+  run_als              tensorly CP-ALS, modes 1 and 2 averaged afterwards.
 
-Metric: ascore from the MATLAB helper_functions (greedy
-column matching -- for each true column in order, pick the best-matching
-still-unused estimated column by |cosine similarity|, sign-align, average)
--- computed with mcpca.similarity_measures (matching='greedy'), the paper's Ascore.
+Tensorlab NLS, MINF and ALS run in MATLAB (ascore.m and the warm-started
+NLS variants are in this folder; the Tensorlab wrappers are in
+applications/MNIST/comparison_methods/).
+
+Score: Ascore, mcpca.similarity_measures with greedy matching (for each
+true column in order, the best still-unused fitted column by |cosine|).
 """
 import sys
 import time
@@ -149,20 +140,15 @@ def _robust_pinv(a):
 
 
 def run_hogsvd(T, r, pi_val=0.001):
-    """Port of the REGULARIZED algorithms/hogsvd.m (Kempf, Goulart & Duncan
-    2022, arXiv:2102.09822), not the plain/unregularized version this
-    function used to match. Each context's raw M_i is only ever rank
-    ~r (not n), so M_i itself is singular -- the fix regularizes each one
-    against the pooled sum before inverting: D_i = M_i + pi*sum_j(M_j),
-    which is full column rank r (same shared subspace range(A)) even
-    though it's still exactly singular in the remaining n-r directions.
-    pinv(D_i), not inv(D_i): inv() on a matrix that's only guaranteed
-    rank r, not n, fights a condition number of ~1e18-1e19 and returns
-    numerical garbage; pinv() correctly restricts to the shared rank-r
-    subspace instead. This alone took this benchmark's own sparse-B
-    data from ascore~0.25-0.31 (unregularized inv()) to ~1.0000.
-    pinv(D_i) is computed once per context (not once per pair) since
-    neither depends on the other index in the O(k^2) pair loop.
+    """Port of the regularized algorithms/hogsvd.m (Kempf, Goulart & Duncan
+    2022, arXiv:2102.09822). Each context's M_i has rank about r, not n, so
+    it is regularized against the pooled sum before inverting:
+    D_i = M_i + pi*sum_j(M_j), which has full column rank r on the shared
+    subspace range(A) but is still singular in the remaining n-r
+    directions. Hence pinv(D_i) rather than inv(D_i): inv() on such a
+    matrix (condition number ~1e18) returns numerical noise, while pinv()
+    restricts to the shared rank-r subspace. pinv(D_i) is computed once per
+    context, outside the O(k^2) pair loop.
     """
     n, _, k = T.shape
     M_bar = np.zeros((n, n))
@@ -219,7 +205,7 @@ def run_jacobi(T, r, max_sweeps=100):
     O(n^2) Givens rotations, each touching all k contexts at once, and
     convergence to the MATLAB code's tight default threshold
     (sqrt(machine eps)) can take many sweeps. max_sweeps caps runtime
-    (the original MATLAB loops until convergence with no cap at all).
+    (jacobi.m itself loops until convergence with no cap).
     """
     n = T.shape[0]
     k = T.shape[2]
@@ -401,20 +387,13 @@ def run_ffdiag_ortho(T, r, eps=1e-8, max_iter=100):
     an orthogonal mixing matrix (updates V by expm(W) with W forced
     skew-symmetric each step).
 
-    Returns the FULL (dim x dim) diagonalizer, NOT truncated to r --
-    confirmed directly against the paper's own validation script
-    (compare_21_nonorthogonal_fix_size.m calls `ffdiag_nonortho(T)` with
-    no r argument at all and scores the untruncated output). The earlier
-    version of this docstring claimed truncating to the first r columns
-    "matches how the MATLAB driver uses it" -- that was never verified
-    and turned out to be false: truncating before scoring discards
-    whichever of the p recovered components the greedy matcher
-    (reorder_columns.m / similarity_measures) would have
-    picked as the best r, since FFDIAG's output has no natural
-    importance ordering the way PCA/SVD's does. On a p=100,k=50,r=60
-    test case this single truncation bug was the entire difference
-    between ascore=0.58 (truncated) and ascore=1.0 (untruncated,
-    correctly scored) -- not a real accuracy gap in the algorithm."""
+    Returns the full (dim x dim) diagonalizer, not truncated to r, as the
+    paper's validation script compare_21_nonorthogonal_fix_size.m does
+    (it calls `ffdiag_nonortho(T)` with no r and scores the full output).
+    FFDIAG's columns have no importance ordering, so the greedy matcher
+    (similarity_measures, which accepts more fitted than true columns)
+    must search all dim columns for the best r; truncating to the first r
+    would discard components it should be able to pick."""
     from scipy.linalg import expm
     dim = T.shape[0]
     k = T.shape[2]
@@ -454,26 +433,15 @@ def run_ffdiag_nonortho(T, r, eps=1e-10, max_iter=100):
     V updates as (I+W)@V directly (no expm, no skew-symmetry constraint
     on W), allowing a non-orthogonal mixing matrix.
 
-    MATLAB order (confirmed against the actual .m source): W is
-    recomputed via ffdiag_update FIRST, and that NEW W is what updates V
-    (`V = (eye(dim)+W)*V`, using the W just computed, not the one from
-    before this iteration). An earlier version of this port computed
-    `IW = I + W` before updating W and reused that stale IW for both the
-    C transform and the V update -- V then never moved at all (W=0 on
-    iteration 1 -> IW=I -> V stays I -> the convergence check sees zero
-    change and exits after a single iteration, regardless of the data).
-    That's why ascore came out flat/insensitive to k.
+    Update order follows the MATLAB source: each iteration transforms C
+    by the previous W, recomputes W with ffdiag_update, and updates V with
+    the new W (`V = (eye(dim)+W)*V`).
 
-    Running the MATLAB-correct update order for real exposes a genuine
-    instability in the algorithm, not an artifact of the fix: repeated
-    non-orthogonal (unconstrained, merely norm-clipped) congruence
-    transforms can drive the diagonal entries of two lags together,
-    making ffdiag_update's 2x2 closed-form solve divide by (near) zero.
-    MATLAB's inv()/pinv() just warn and return Inf/NaN in that case
-    rather than raising; numpy's SVD-based inv/pinv raises LinAlgError
-    on the resulting singular/NaN matrix. Catch that and fall back to a
-    random guess (matching what an Inf/NaN mixing matrix means in
-    practice: this trial failed) instead of crashing the whole sweep.
+    The non-orthogonal congruence transforms can drive the diagonal
+    entries of two matrices together, so ffdiag_update's 2x2 solve divides
+    by (nearly) zero. MATLAB then returns Inf/NaN with a warning; here the
+    loop stops on a non-finite W, and a non-finite or singular V is scored
+    as a failed run (a random A) instead of raising.
     """
     dim = T.shape[0]
     k = T.shape[2]
@@ -519,12 +487,7 @@ def run_ffdiag_nonortho(T, r, eps=1e-10, max_iter=100):
         A_full = np.random.randn(dim, dim)
         A_full /= np.linalg.norm(A_full, axis=0, keepdims=True)
         B_full = np.zeros((k, dim))
-    # NOT truncated to [:, :r] -- see run_ffdiag_ortho's docstring: the
-    # untruncated (dim x dim) output must be scored directly against the
-    # r-column ground truth (similarity_measures already supports A_hat having
-    # more columns than A_true), matching the paper's own validation
-    # script exactly. Truncating here was the actual cause of this
-    # method's apparent poor accuracy, not a real algorithmic limitation.
+    # Not truncated to r; see run_ffdiag_ortho.
     return A_full, B_full
 
 
@@ -631,22 +594,14 @@ def run_qrj1d(T, r, err_tol=1e-4, max_iter=200, rbalance=3):
     drops below err_tol*n). Each sweep: a Givens-rotation phase (builds
     U, jointly acting on all N=k blocks at once) followed by an LU
     elimination phase (builds L), then B <- L@U@B; periodic row-balancing
-    every `rbalance` sweeps. Returns the FULL (square, dim=p)
-    diagonalizer, NOT truncated to r -- same fix as run_ffdiag_ortho/
-    run_ffdiag_nonortho and for the same reason: confirmed directly
-    against real MATLAB qrj1d.m that truncating to the first r columns
-    before scoring is wrong (0.82 truncated vs 1.0 untruncated on a
-    p=100,k=50,r=60 test case). QRJ1D's output has no natural
-    importance ordering the way an eigenvalue-sorted method's does, so
-    the greedy matcher (similarity_measures) must search all p columns for
-    the best r, not just whichever r happen to come first.
+    every `rbalance` sweeps. Returns the full (square, dim=p)
+    diagonalizer, not truncated to r, for the same reason as
+    run_ffdiag_ortho: its columns have no importance ordering, so the
+    greedy matcher searches all p columns for the best r.
 
-    The per-sweep double loop (_qrj1d_sweep) is numba-jitted: a pure
-    Python version of this same loop took ~3.75s/sweep at n=100 (dense
-    with ~n^2/2 tiny per-pair operations, each previously dispatching a
-    full np.linalg.svd call on a 2x2 matrix); jitting plus a closed-form
-    2x2 eigenvector formula removes both the SVD-call overhead and the
-    Python-loop overhead.
+    The per-sweep double loop (_qrj1d_sweep) is numba-jitted (if numba is
+    installed) and uses a closed-form 2x2 eigenvector formula; without
+    numba it runs as plain Python, correctly but much more slowly.
     """
     n = T.shape[0]
     N = T.shape[2]
@@ -690,16 +645,14 @@ def run_qrj1d(T, r, err_tol=1e-4, max_iter=200, rbalance=3):
 
 def run_als(T, r, rng, n_iter_max=50):
     """tensorly CP-ALS on the raw (unconstrained) 3-way tensor, factors 1
-    and 2 averaged into one A afterward. See module docstring: weaker
-    than the paper's true constrained-symmetric ALS. n_iter_max=50, not
+    and 2 averaged into one A afterward. Weaker than Tensorlab's ALS with
+    modes 1 and 2 constrained equal (tensorlab_als.m). n_iter_max=50, not
     tensorly's own default of 100+ or an until-converged run: measured
     directly, ascore plateaus by ~30-50 iterations on this problem
     (0.78 at 30, 0.80 at 50, 0.84 at 100) while cost keeps climbing
     roughly linearly (17s at 30 -> 37s at 100 per call, n=100,r=80) --
     letting it run longer buys little accuracy for a lot of wall-clock."""
-    from tensorly.decomposition import parafac  # local import: only run_als needs tensorly,
-    # and cluster_fig2b's sweep never calls it (real MATLAB tensorlab_als replaces it there) --
-    # a module-level import would make tensorly a hard dependency for everyone else too.
+    from tensorly.decomposition import parafac  # local import: tensorly is needed only here
     cp = parafac(T, rank=r, n_iter_max=n_iter_max, init="random",
                   random_state=int(rng.integers(0, 2**31 - 1)))
     A1, A2, _ = cp.factors
@@ -971,12 +924,9 @@ def run_param_sweep(sweep, out_path, values=None, n_trials=5,
 
 FIG2B_METHODS = ["MSPM", "ALS", "Jennrich", "PCA/SVD", "NLS"]
 FIG2B_SWEEPS = {
-    # Widened toward a 10-400 span and densified; two constraints keep it
-    # from being literally 10-400 on every sweep: p can't go below the
-    # fixed r=60 (r must be <= p), and r can't exceed the fixed p=100
-    # (same constraint from the other side) without also changing that
-    # sweep's fixed dimension, which would break comparability with the
-    # already-published points at the old baseline.
+    # Each sweep spans roughly 10-400 within two constraints: p can't go
+    # below the fixed r=60 (r must be <= p), and r can't exceed the fixed
+    # p=100. All three sweeps share the baseline (p, k, r) = (100, 50, 60).
     "p": dict(values=(60, 80, 100, 125, 150, 200, 250, 300, 350, 400), fixed=dict(k=50, r=60)),
     "k": dict(values=(10, 20, 35, 50, 75, 100, 150, 200, 300, 400, 800), fixed=dict(p=100, r=60)),
     "r": dict(values=(10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100), fixed=dict(p=100, k=50)),
@@ -1007,28 +957,22 @@ def generate_ground_truth_fig2b(p, k, r, rng, b_density=0.5):
 
 
 def generate_ground_truth_fig2b_v2(p, k, r, rng, eps=0.01, orthogonal=False):
-    """Corrected version of generate_ground_truth_fig2b: density is set
-    per-(k,r) via generate_distinct_B.required_density (max(0.2, the smallest
-    density keeping E[# all-zero columns] < eps) -- 0.2 matches the
-    paper's own compare_gaussian_nonorthogonal.m exactly, and is already
-    safe everywhere in this sweep except k<=35; the blanket 0.5 the
-    original generate_ground_truth_fig2b uses was never actually needed
-    outside that narrow range), AND B is drawn via rejection sampling
-    (generate_distinct_B.draw_distinct_B) to additionally guarantee no column is
-    all-zero and no two columns are pairwise collinear -- a correctness
-    requirement the density choice alone does not guarantee (see
-    generate_distinct_B.py's docstring: a pair of singleton-support columns
-    landing on the same context are trivially collinear regardless of
-    density).
+    """Ground truth for the synthetic comparisons: A (p x r) with unit-norm
+    N(0,1) columns, and a sparse non-negative B (k x r) drawn by
+    generate_distinct_B.draw_distinct_B, so no column of B is all-zero and
+    no two columns are collinear. The B density is
+    generate_distinct_B.required_density(k, r, eps): max(0.2, the smallest
+    density keeping the expected number of all-zero columns below eps);
+    0.2 matches compare_gaussian_nonorthogonal.m. The density alone does not
+    rule out collinear columns (two single-entry columns on the same
+    context), hence the rejection sampling.
 
-    orthogonal=True additionally QR-orthogonalizes A's columns into an
-    orthonormal r-frame (same transform as the old generate_ground_truth's
-    orthogonal=True path / the MATLAB test_21_orthogonal.m script) --
-    for the Supplementary-Figure-S2 orthogonal-A counterpart of this
-    (non-orthogonal) Figure 2B/2C generator. B's generation is otherwise
-    identical in both cases -- confirmed against the actual GitHub source
-    (test_21_orthogonal.m) that orthogonality only ever applies to A,
-    never to B."""
+    orthogonal=True QR-orthogonalizes A's columns into an orthonormal
+    r-frame, as in test_21_orthogonal.m; B is drawn the same way in both
+    cases.
+
+    Returns A, B, T (p x p x k, T_i = A diag(B_i) A^T), the B density used
+    and the number of draws the rejection sampler needed."""
     from generate_distinct_B import draw_distinct_B
     A = rng.standard_normal((p, r))
     A /= np.linalg.norm(A, axis=0, keepdims=True)
